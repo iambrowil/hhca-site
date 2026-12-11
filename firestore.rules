@@ -1,0 +1,313 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Shared Primitives ----------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'iambrowil@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidDateStr(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    // ---------- Entity Validation Blueprints ----------
+    function isValidSiteConfig(data) {
+      return data.keys().hasAll([
+          'schoolName', 'shortName', 'address', 'postalAddress', 'facebookUrl',
+          'facebookHandle', 'mapsUrl', 'motto', 'emblemCaption', 'logoUrl',
+          'heroTagline', 'heroHeadline', 'heroEmphasis', 'heroDescription',
+          'heroPrimaryCtaLabel', 'heroPrimaryCtaTarget', 'heroSecondaryCtaLabel',
+          'heroSecondaryCtaTarget', 'heroImageUrl', 'announcementKicker',
+          'announcementTitle', 'announcementBody', 'announcementCtaLabel',
+          'announcementCtaUrl', 'studentLifeImageUrl', 'studentLifeCaption',
+          'updatedAt', 'updatedBy'
+        ]) &&
+        data.keys().hasOnly([
+          'schoolName', 'shortName', 'address', 'postalAddress', 'facebookUrl',
+          'facebookHandle', 'mapsUrl', 'motto', 'emblemCaption', 'logoUrl',
+          'heroTagline', 'heroHeadline', 'heroEmphasis', 'heroDescription',
+          'heroPrimaryCtaLabel', 'heroPrimaryCtaTarget', 'heroSecondaryCtaLabel',
+          'heroSecondaryCtaTarget', 'heroImageUrl', 'announcementKicker',
+          'announcementTitle', 'announcementBody', 'announcementCtaLabel',
+          'announcementCtaUrl', 'studentLifeImageUrl', 'studentLifeCaption',
+          'updatedAt', 'updatedBy'
+        ]) &&
+        isValidStr(data.schoolName, 1, 120) &&
+        isValidStr(data.shortName, 1, 40) &&
+        isValidStr(data.address, 1, 200) &&
+        isValidStr(data.postalAddress, 1, 200) &&
+        isValidStr(data.facebookUrl, 0, 300) &&
+        isValidStr(data.facebookHandle, 0, 80) &&
+        isValidStr(data.mapsUrl, 0, 400) &&
+        isValidStr(data.motto, 1, 120) &&
+        isValidStr(data.emblemCaption, 1, 120) &&
+        isValidStr(data.logoUrl, 1, 500) &&
+        isValidStr(data.heroTagline, 1, 120) &&
+        isValidStr(data.heroHeadline, 1, 120) &&
+        isValidStr(data.heroEmphasis, 1, 80) &&
+        isValidStr(data.heroDescription, 1, 500) &&
+        isValidStr(data.heroPrimaryCtaLabel, 1, 60) &&
+        isValidStr(data.heroPrimaryCtaTarget, 1, 200) &&
+        isValidStr(data.heroSecondaryCtaLabel, 1, 60) &&
+        isValidStr(data.heroSecondaryCtaTarget, 1, 200) &&
+        isValidStr(data.heroImageUrl, 1, 500) &&
+        isValidStr(data.announcementKicker, 1, 120) &&
+        isValidStr(data.announcementTitle, 1, 160) &&
+        isValidStr(data.announcementBody, 1, 600) &&
+        isValidStr(data.announcementCtaLabel, 1, 60) &&
+        isValidStr(data.announcementCtaUrl, 1, 300) &&
+        isValidStr(data.studentLifeImageUrl, 0, 500) &&
+        isValidStr(data.studentLifeCaption, 0, 200) &&
+        data.updatedAt == request.time &&
+        data.updatedBy == request.auth.uid;
+    }
+
+    function isValidSection(data) {
+      return data.keys().hasAll([
+          'sectionKey', 'layoutType', 'order', 'visible', 'isCustom',
+          'kicker', 'title', 'titleEmphasis', 'leadText', 'bodyText', 'noteText',
+          'ctaLabel', 'ctaHref', 'secondaryCtaLabel', 'secondaryCtaHref',
+          'imageUrl', 'imageCaption', 'items', 'createdAt', 'updatedAt', 'updatedBy'
+        ]) &&
+        data.keys().hasOnly([
+          'sectionKey', 'layoutType', 'order', 'visible', 'isCustom',
+          'kicker', 'title', 'titleEmphasis', 'leadText', 'bodyText', 'noteText',
+          'ctaLabel', 'ctaHref', 'secondaryCtaLabel', 'secondaryCtaHref',
+          'imageUrl', 'imageCaption', 'items', 'createdAt', 'updatedAt', 'updatedBy'
+        ]) &&
+        isValidStr(data.sectionKey, 1, 64) &&
+        data.sectionKey.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.layoutType in [
+          'editorial-about', 'stats-band', 'feature-cards', 'split-panel',
+          'dark-showcase', 'announcement-banner', 'contact-grid',
+          'custom-text-image', 'custom-cards', 'custom-faq'
+        ] &&
+        data.order is number && data.order >= 0 && data.order <= 1000 &&
+        data.visible is bool &&
+        data.isCustom is bool &&
+        isValidStr(data.kicker, 0, 120) &&
+        isValidStr(data.title, 1, 160) &&
+        isValidStr(data.titleEmphasis, 0, 100) &&
+        isValidStr(data.leadText, 0, 600) &&
+        isValidStr(data.bodyText, 0, 3000) &&
+        isValidStr(data.noteText, 0, 500) &&
+        isValidStr(data.ctaLabel, 0, 80) &&
+        isValidStr(data.ctaHref, 0, 400) &&
+        isValidStr(data.secondaryCtaLabel, 0, 80) &&
+        isValidStr(data.secondaryCtaHref, 0, 400) &&
+        isValidStr(data.imageUrl, 0, 500) &&
+        isValidStr(data.imageCaption, 0, 200) &&
+        data.items is list && data.items.size() <= 12 &&
+        (data.items.size() == 0 || data.items[0] is map) &&
+        data.createdAt is timestamp &&
+        data.updatedAt == request.time &&
+        data.updatedBy == request.auth.uid;
+    }
+
+    function isValidGalleryItem(data) {
+      return data.keys().hasAll([
+          'date', 'category', 'caption', 'alt', 'imageUrl', 'videoUrl',
+          'featured', 'createdAt', 'updatedAt', 'updatedBy'
+        ]) &&
+        data.keys().hasOnly([
+          'date', 'category', 'caption', 'alt', 'imageUrl', 'videoUrl',
+          'featured', 'createdAt', 'updatedAt', 'updatedBy'
+        ]) &&
+        isValidDateStr(data.date) &&
+        isValidStr(data.category, 1, 50) &&
+        isValidStr(data.caption, 1, 400) &&
+        isValidStr(data.alt, 0, 240) &&
+        isValidStr(data.imageUrl, 0, 500) &&
+        isValidStr(data.videoUrl, 0, 500) &&
+        data.featured is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt == request.time &&
+        data.updatedBy == request.auth.uid;
+    }
+
+    function isValidNewsItem(data) {
+      return data.keys().hasAll([
+          'date', 'category', 'title', 'caption', 'alt', 'imageUrl',
+          'facebookUrl', 'videoUrl', 'pinned', 'createdAt', 'updatedAt', 'updatedBy'
+        ]) &&
+        data.keys().hasOnly([
+          'date', 'category', 'title', 'caption', 'alt', 'imageUrl',
+          'facebookUrl', 'videoUrl', 'pinned', 'createdAt', 'updatedAt', 'updatedBy'
+        ]) &&
+        isValidDateStr(data.date) &&
+        isValidStr(data.category, 1, 50) &&
+        isValidStr(data.title, 1, 180) &&
+        isValidStr(data.caption, 1, 1500) &&
+        isValidStr(data.alt, 0, 240) &&
+        isValidStr(data.imageUrl, 0, 500) &&
+        isValidStr(data.facebookUrl, 0, 500) &&
+        isValidStr(data.videoUrl, 0, 500) &&
+        data.pinned is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt == request.time &&
+        data.updatedBy == request.auth.uid;
+    }
+
+    function isValidInquiry(data) {
+      return data.keys().hasAll([
+          'parentName', 'studentName', 'email', 'phone', 'gradeLevel',
+          'inquiryType', 'message', 'status', 'adminNotes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'parentName', 'studentName', 'email', 'phone', 'gradeLevel',
+          'inquiryType', 'message', 'status', 'adminNotes', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidStr(data.parentName, 2, 120) &&
+        isValidStr(data.studentName, 0, 120) &&
+        isValidStr(data.email, 3, 160) &&
+        isValidStr(data.phone, 0, 40) &&
+        isValidStr(data.gradeLevel, 1, 60) &&
+        data.inquiryType in ['Admissions', 'General', 'Campus Visit'] &&
+        isValidStr(data.message, 5, 1500) &&
+        data.status in ['new', 'contacted', 'enrolled', 'archived'] &&
+        isValidStr(data.adminNotes, 0, 1000) &&
+        data.createdAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'displayName', 'role', 'addedBy', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'displayName', 'role', 'addedBy', 'createdAt']) &&
+        isValidStr(data.email, 3, 160) &&
+        isValidStr(data.displayName, 1, 120) &&
+        data.role == 'admin' &&
+        isValidStr(data.addedBy, 1, 128) &&
+        data.createdAt is timestamp;
+    }
+
+    // ---------- Connection Check ----------
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+    }
+
+    // ---------- Public CMS Collections (Public Read, Admin Write) ----------
+    match /site_config/{configId} {
+      allow get: if isValidId(configId) && configId == 'main';
+      allow list: if false;
+      allow create: if isValidId(configId) && configId == 'main' && isAdmin() && isValidSiteConfig(incoming());
+      allow update: if isValidId(configId) && configId == 'main' && isAdmin() && isValidSiteConfig(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'schoolName', 'shortName', 'address', 'postalAddress', 'facebookUrl',
+          'facebookHandle', 'mapsUrl', 'motto', 'emblemCaption', 'logoUrl',
+          'heroTagline', 'heroHeadline', 'heroEmphasis', 'heroDescription',
+          'heroPrimaryCtaLabel', 'heroPrimaryCtaTarget', 'heroSecondaryCtaLabel',
+          'heroSecondaryCtaTarget', 'heroImageUrl', 'announcementKicker',
+          'announcementTitle', 'announcementBody', 'announcementCtaLabel',
+          'announcementCtaUrl', 'studentLifeImageUrl', 'studentLifeCaption',
+          'updatedAt', 'updatedBy'
+        ]);
+      allow delete: if false;
+    }
+
+    match /sections/{sectionId} {
+      allow get: if isValidId(sectionId);
+      allow list: if resource.data.visible == true || isAdmin();
+      allow create: if isValidId(sectionId) && isAdmin() && isValidSection(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(sectionId) && isAdmin() && isValidSection(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'sectionKey', 'layoutType', 'order', 'visible', 'isCustom',
+          'kicker', 'title', 'titleEmphasis', 'leadText', 'bodyText', 'noteText',
+          'ctaLabel', 'ctaHref', 'secondaryCtaLabel', 'secondaryCtaHref',
+          'imageUrl', 'imageCaption', 'items', 'updatedAt', 'updatedBy'
+        ]);
+      allow delete: if isValidId(sectionId) && isAdmin();
+    }
+
+    match /gallery/{itemId} {
+      allow get: if isValidId(itemId);
+      allow list: if resource.data.date is string;
+      allow create: if isValidId(itemId) && isAdmin() && isValidGalleryItem(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(itemId) && isAdmin() && isValidGalleryItem(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'date', 'category', 'caption', 'alt', 'imageUrl', 'videoUrl',
+          'featured', 'updatedAt', 'updatedBy'
+        ]);
+      allow delete: if isValidId(itemId) && isAdmin();
+    }
+
+    match /news/{itemId} {
+      allow get: if isValidId(itemId);
+      allow list: if resource.data.date is string;
+      allow create: if isValidId(itemId) && isAdmin() && isValidNewsItem(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(itemId) && isAdmin() && isValidNewsItem(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'date', 'category', 'title', 'caption', 'alt', 'imageUrl',
+          'facebookUrl', 'videoUrl', 'pinned', 'updatedAt', 'updatedBy'
+        ]);
+      allow delete: if isValidId(itemId) && isAdmin();
+    }
+
+    // ---------- PII-Isolated Inquiries (Public Create, Admin Read/Manage) ----------
+    match /inquiries/{inquiryId} {
+      allow get: if isValidId(inquiryId) && isAdmin();
+      allow list: if isAdmin() && resource.data.status in ['new', 'contacted', 'enrolled', 'archived'];
+      allow create: if isValidId(inquiryId) && isValidInquiry(incoming()) &&
+        incoming().status == 'new' &&
+        incoming().adminNotes == '' &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(inquiryId) && isAdmin() && isValidInquiry(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNotes', 'updatedAt']);
+      allow delete: if isValidId(inquiryId) && isAdmin();
+    }
+
+    // ---------- Authorized Admin Registry ----------
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isAdmin();
+      allow list: if isAdmin() && resource.data.role == 'admin';
+      allow create: if isValidId(adminId) && isAdmin() && isValidAdminUser(incoming()) &&
+        incoming().addedBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(adminId) && isAdmin();
+    }
+  }
+}

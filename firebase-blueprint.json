@@ -1,0 +1,266 @@
+{
+  "entities": {
+    "SiteConfig": {
+      "title": "SiteConfig",
+      "description": "Global site identity, hero configuration, and contact/announcement settings for Holy Heart Christian Academy.",
+      "type": "object",
+      "properties": {
+        "schoolName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "shortName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "address": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "postalAddress": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "facebookUrl": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "facebookHandle": { "type": "string", "minLength": 0, "maxLength": 80 },
+        "mapsUrl": { "type": "string", "minLength": 0, "maxLength": 400 },
+        "motto": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "emblemCaption": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "logoUrl": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "heroTagline": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "heroHeadline": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "heroEmphasis": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "heroDescription": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "heroPrimaryCtaLabel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "heroPrimaryCtaTarget": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "heroSecondaryCtaLabel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "heroSecondaryCtaTarget": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "heroImageUrl": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "announcementKicker": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "announcementTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "announcementBody": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "announcementCtaLabel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "announcementCtaUrl": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "studentLifeImageUrl": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "studentLifeCaption": { "type": "string", "minLength": 0, "maxLength": 200 },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": [
+        "schoolName",
+        "shortName",
+        "address",
+        "postalAddress",
+        "facebookUrl",
+        "facebookHandle",
+        "mapsUrl",
+        "motto",
+        "emblemCaption",
+        "logoUrl",
+        "heroTagline",
+        "heroHeadline",
+        "heroEmphasis",
+        "heroDescription",
+        "heroPrimaryCtaLabel",
+        "heroPrimaryCtaTarget",
+        "heroSecondaryCtaLabel",
+        "heroSecondaryCtaTarget",
+        "heroImageUrl",
+        "announcementKicker",
+        "announcementTitle",
+        "announcementBody",
+        "announcementCtaLabel",
+        "announcementCtaUrl",
+        "studentLifeImageUrl",
+        "studentLifeCaption",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
+    "PageSection": {
+      "title": "PageSection",
+      "description": "Configurable page section on the HHCA public website (supports built-in and admin-created custom sections).",
+      "type": "object",
+      "properties": {
+        "sectionKey": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "layoutType": {
+          "type": "string",
+          "enum": [
+            "editorial-about",
+            "stats-band",
+            "feature-cards",
+            "split-panel",
+            "dark-showcase",
+            "announcement-banner",
+            "contact-grid",
+            "custom-text-image",
+            "custom-cards",
+            "custom-faq"
+          ]
+        },
+        "order": { "type": "number" },
+        "visible": { "type": "boolean" },
+        "isCustom": { "type": "boolean" },
+        "kicker": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "titleEmphasis": { "type": "string", "minLength": 0, "maxLength": 100 },
+        "leadText": { "type": "string", "minLength": 0, "maxLength": 600 },
+        "bodyText": { "type": "string", "minLength": 0, "maxLength": 3000 },
+        "noteText": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "ctaLabel": { "type": "string", "minLength": 0, "maxLength": 80 },
+        "ctaHref": { "type": "string", "minLength": 0, "maxLength": 400 },
+        "secondaryCtaLabel": { "type": "string", "minLength": 0, "maxLength": 80 },
+        "secondaryCtaHref": { "type": "string", "minLength": 0, "maxLength": 400 },
+        "imageUrl": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "imageCaption": { "type": "string", "minLength": 0, "maxLength": 200 },
+        "items": { "type": "array", "description": "Bounded list (max 12) of sub-items such as stats, cards, grade programs, or accordion entries." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": [
+        "sectionKey",
+        "layoutType",
+        "order",
+        "visible",
+        "isCustom",
+        "kicker",
+        "title",
+        "titleEmphasis",
+        "leadText",
+        "bodyText",
+        "noteText",
+        "ctaLabel",
+        "ctaHref",
+        "secondaryCtaLabel",
+        "secondaryCtaHref",
+        "imageUrl",
+        "imageCaption",
+        "items",
+        "createdAt",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
+    "GalleryItem": {
+      "title": "GalleryItem",
+      "description": "Campus photo or video gallery card shown on the HHCA website.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "category": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "caption": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "alt": { "type": "string", "minLength": 0, "maxLength": 240 },
+        "imageUrl": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "videoUrl": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "featured": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": [
+        "date",
+        "category",
+        "caption",
+        "alt",
+        "imageUrl",
+        "videoUrl",
+        "featured",
+        "createdAt",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
+    "NewsItem": {
+      "title": "NewsItem",
+      "description": "School news, announcement, or activity post.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "category": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "caption": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "alt": { "type": "string", "minLength": 0, "maxLength": 240 },
+        "imageUrl": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "facebookUrl": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "videoUrl": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "pinned": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": [
+        "date",
+        "category",
+        "title",
+        "caption",
+        "alt",
+        "imageUrl",
+        "facebookUrl",
+        "videoUrl",
+        "pinned",
+        "createdAt",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
+    "Inquiry": {
+      "title": "Inquiry",
+      "description": "Admissions or general contact inquiry submitted by a prospective family (PII restricted to admins).",
+      "type": "object",
+      "properties": {
+        "parentName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "studentName": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "phone": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "gradeLevel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "inquiryType": { "type": "string", "enum": ["Admissions", "General", "Campus Visit"] },
+        "message": { "type": "string", "minLength": 5, "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["new", "contacted", "enrolled", "archived"] },
+        "adminNotes": { "type": "string", "minLength": 0, "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "parentName",
+        "studentName",
+        "email",
+        "phone",
+        "gradeLevel",
+        "inquiryType",
+        "message",
+        "status",
+        "adminNotes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized website administrator record keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin"] },
+        "addedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "displayName", "role", "addedBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/site_config/{configId}": {
+      "schema": { "$ref": "#/entities/SiteConfig" },
+      "description": "Global site configuration document ('main'). Publicly readable, admin-only write."
+    },
+    "/sections/{sectionId}": {
+      "schema": { "$ref": "#/entities/PageSection" },
+      "description": "Ordered page sections rendered on the public HHCA site. Publicly readable, admin-only write."
+    },
+    "/gallery/{itemId}": {
+      "schema": { "$ref": "#/entities/GalleryItem" },
+      "description": "Photo and video gallery items. Publicly readable, admin-only write."
+    },
+    "/news/{itemId}": {
+      "schema": { "$ref": "#/entities/NewsItem" },
+      "description": "News and activity posts. Publicly readable, admin-only write."
+    },
+    "/inquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/Inquiry" },
+      "description": "Prospective family admission and contact inquiries. Public create only; admin-only read/update/delete."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized admin users keyed by Firebase Auth UID. Admin-only read/write."
+    }
+  }
+}

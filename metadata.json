@@ -1,0 +1,6 @@
+{
+  "name": "Holy Heart Christian Academy",
+  "description": "Holy Heart Christian Academy — Education that Works. Responsive one-page website for Tondo, Manila.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

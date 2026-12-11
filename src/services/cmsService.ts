@@ -1,0 +1,467 @@
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
+import {
+  DEFAULT_GALLERY_ITEMS,
+  DEFAULT_NEWS_ITEMS,
+  DEFAULT_SECTIONS,
+  DEFAULT_SITE_CONFIG,
+} from '../data/defaultContent';
+import { auth, db, handleFirestoreError, OperationType } from '../firebase';
+import type {
+  AdminUserRecord,
+  GalleryItem,
+  InquiryItem,
+  InquiryStatus,
+  NewsItem,
+  PageSection,
+  SiteConfig,
+} from '../types/cms';
+
+function clampStr(value: unknown, maxLen: number, fallback = ''): string {
+  const str = typeof value === 'string' ? value.trim() : fallback;
+  return str.slice(0, maxLen);
+}
+
+function clampId(id: string): string {
+  const clean = id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
+  return clean || `item_${Date.now()}`;
+}
+
+function clampDate(value: unknown): string {
+  const str = typeof value === 'string' ? value.trim() : '';
+  return /^\d{4}-\d{2}-\d{2}$/.test(str) ? str : new Date().toISOString().slice(0, 10);
+}
+
+export async function fetchPublicCmsData(includeHiddenSections = false): Promise<{
+  siteConfig: SiteConfig;
+  sections: PageSection[];
+  gallery: GalleryItem[];
+  news: NewsItem[];
+  hasRemoteConfig: boolean;
+}> {
+  let siteConfig = DEFAULT_SITE_CONFIG;
+  let hasRemoteConfig = false;
+
+  try {
+    const configSnap = await getDoc(doc(db, 'site_config', 'main'));
+    if (configSnap.exists()) {
+      hasRemoteConfig = true;
+      const d = configSnap.data();
+      siteConfig = {
+        ...DEFAULT_SITE_CONFIG,
+        ...d,
+      } as SiteConfig;
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, 'site_config/main');
+  }
+
+  let sections: PageSection[] = [];
+  try {
+    const secRef = collection(db, 'sections');
+    const secQuery = includeHiddenSections
+      ? query(secRef, limit(50))
+      : query(secRef, where('visible', '==', true), limit(50));
+    const secSnap = await getDocs(secQuery);
+    sections = secSnap.docs
+      .map((docSnap) => ({
+        id: docSnap.id,
+        ...(docSnap.data() as Omit<PageSection, 'id'>),
+      }))
+      .sort((a, b) => a.order - b.order);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'sections');
+  }
+
+  let gallery: GalleryItem[] = [];
+  try {
+    const galQuery = query(collection(db, 'gallery'), orderBy('date', 'desc'), limit(60));
+    const galSnap = await getDocs(galQuery);
+    gallery = galSnap.docs.map((docSnap) => ({
+      id: docSnap.id,
+      ...(docSnap.data() as Omit<GalleryItem, 'id'>),
+    }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'gallery');
+  }
+
+  let news: NewsItem[] = [];
+  try {
+    const newsQuery = query(collection(db, 'news'), orderBy('date', 'desc'), limit(60));
+    const newsSnap = await getDocs(newsQuery);
+    news = newsSnap.docs.map((docSnap) => ({
+      id: docSnap.id,
+      ...(docSnap.data() as Omit<NewsItem, 'id'>),
+    }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'news');
+  }
+
+  return {
+    siteConfig,
+    sections: sections.length > 0 || hasRemoteConfig ? sections : DEFAULT_SECTIONS,
+    gallery: gallery.length > 0 || hasRemoteConfig ? gallery : DEFAULT_GALLERY_ITEMS,
+    news: news.length > 0 || hasRemoteConfig ? news : DEFAULT_NEWS_ITEMS,
+    hasRemoteConfig,
+  };
+}
+
+export async function initializeDefaultCmsInFirestore(): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Authentication required.');
+
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'site_config', 'main'), {
+    ...DEFAULT_SITE_CONFIG,
+    updatedAt: serverTimestamp(),
+    updatedBy: uid,
+  });
+
+  for (const sec of DEFAULT_SECTIONS) {
+    const { id, ...rest } = sec;
+    batch.set(doc(db, 'sections', clampId(id)), {
+      ...rest,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      updatedBy: uid,
+    });
+  }
+
+  for (const item of DEFAULT_GALLERY_ITEMS) {
+    const { id, ...rest } = item;
+    batch.set(doc(db, 'gallery', clampId(id)), {
+      ...rest,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      updatedBy: uid,
+    });
+  }
+
+  for (const item of DEFAULT_NEWS_ITEMS) {
+    const { id, ...rest } = item;
+    batch.set(doc(db, 'news', clampId(id)), {
+      ...rest,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      updatedBy: uid,
+    });
+  }
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'site_config/main');
+  }
+}
+
+export async function saveSiteConfig(config: SiteConfig): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Authentication required.');
+
+  const payload = {
+    schoolName: clampStr(config.schoolName, 120, DEFAULT_SITE_CONFIG.schoolName),
+    shortName: clampStr(config.shortName, 40, DEFAULT_SITE_CONFIG.shortName),
+    address: clampStr(config.address, 200, DEFAULT_SITE_CONFIG.address),
+    postalAddress: clampStr(config.postalAddress, 200, DEFAULT_SITE_CONFIG.postalAddress),
+    facebookUrl: clampStr(config.facebookUrl, 300),
+    facebookHandle: clampStr(config.facebookHandle, 80),
+    mapsUrl: clampStr(config.mapsUrl, 400),
+    motto: clampStr(config.motto, 120, DEFAULT_SITE_CONFIG.motto),
+    emblemCaption: clampStr(config.emblemCaption, 120, DEFAULT_SITE_CONFIG.emblemCaption),
+    logoUrl: clampStr(config.logoUrl, 500, DEFAULT_SITE_CONFIG.logoUrl),
+    heroTagline: clampStr(config.heroTagline, 120, DEFAULT_SITE_CONFIG.heroTagline),
+    heroHeadline: clampStr(config.heroHeadline, 120, DEFAULT_SITE_CONFIG.heroHeadline),
+    heroEmphasis: clampStr(config.heroEmphasis, 80, DEFAULT_SITE_CONFIG.heroEmphasis),
+    heroDescription: clampStr(config.heroDescription, 500, DEFAULT_SITE_CONFIG.heroDescription),
+    heroPrimaryCtaLabel: clampStr(config.heroPrimaryCtaLabel, 60, 'Discover HHCA'),
+    heroPrimaryCtaTarget: clampStr(config.heroPrimaryCtaTarget, 200, '#about'),
+    heroSecondaryCtaLabel: clampStr(config.heroSecondaryCtaLabel, 60, 'Admissions'),
+    heroSecondaryCtaTarget: clampStr(config.heroSecondaryCtaTarget, 200, '#admissions'),
+    heroImageUrl: clampStr(config.heroImageUrl, 500, DEFAULT_SITE_CONFIG.heroImageUrl),
+    announcementKicker: clampStr(config.announcementKicker, 120, 'OFFICIAL SCHOOL ANNOUNCEMENTS'),
+    announcementTitle: clampStr(config.announcementTitle, 160, 'Important updates from HHCA'),
+    announcementBody: clampStr(config.announcementBody, 600, DEFAULT_SITE_CONFIG.announcementBody),
+    announcementCtaLabel: clampStr(config.announcementCtaLabel, 60, 'View announcements'),
+    announcementCtaUrl: clampStr(config.announcementCtaUrl, 300, DEFAULT_SITE_CONFIG.facebookUrl),
+    studentLifeImageUrl: clampStr(config.studentLifeImageUrl, 500),
+    studentLifeCaption: clampStr(config.studentLifeCaption, 200),
+    updatedAt: serverTimestamp(),
+    updatedBy: uid,
+  };
+
+  try {
+    await setDoc(doc(db, 'site_config', 'main'), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'site_config/main');
+  }
+}
+
+export async function upsertSection(section: PageSection, isNew: boolean): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Authentication required.');
+
+  const safeId = clampId(section.id);
+  const items = Array.isArray(section.items)
+    ? section.items.slice(0, 12).map((item, idx) => ({
+        id: clampStr(item.id, 64, `item_${idx + 1}`),
+        title: clampStr(item.title, 160),
+        subtitle: clampStr(item.subtitle, 160),
+        description: clampStr(item.description, 1200),
+        value: clampStr(item.value, 40),
+        label: clampStr(item.label, 80),
+      }))
+    : [];
+
+  const basePayload = {
+    sectionKey: clampId(section.sectionKey || safeId).slice(0, 64),
+    layoutType: section.layoutType,
+    order: Math.max(0, Math.min(1000, Number(section.order) || 0)),
+    visible: Boolean(section.visible),
+    isCustom: Boolean(section.isCustom),
+    kicker: clampStr(section.kicker, 120),
+    title: clampStr(section.title, 160, 'Untitled Section'),
+    titleEmphasis: clampStr(section.titleEmphasis, 100),
+    leadText: clampStr(section.leadText, 600),
+    bodyText: clampStr(section.bodyText, 3000),
+    noteText: clampStr(section.noteText, 500),
+    ctaLabel: clampStr(section.ctaLabel, 80),
+    ctaHref: clampStr(section.ctaHref, 400),
+    secondaryCtaLabel: clampStr(section.secondaryCtaLabel, 80),
+    secondaryCtaHref: clampStr(section.secondaryCtaHref, 400),
+    imageUrl: clampStr(section.imageUrl, 500),
+    imageCaption: clampStr(section.imageCaption, 200),
+    items,
+    updatedAt: serverTimestamp(),
+    updatedBy: uid,
+  };
+
+  try {
+    const ref = doc(db, 'sections', safeId);
+    const snap = await getDoc(ref);
+    if (!snap.exists() || isNew) {
+      await setDoc(ref, {
+        ...basePayload,
+        createdAt: snap.exists() ? snap.data().createdAt : serverTimestamp(),
+      });
+    } else {
+      await updateDoc(ref, basePayload);
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `sections/${safeId}`);
+  }
+}
+
+export async function removeSection(sectionId: string): Promise<void> {
+  const safeId = clampId(sectionId);
+  try {
+    await deleteDoc(doc(db, 'sections', safeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `sections/${safeId}`);
+  }
+}
+
+export async function upsertGalleryItem(item: GalleryItem): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Authentication required.');
+  const safeId = clampId(item.id);
+  const payload = {
+    date: clampDate(item.date),
+    category: clampStr(item.category, 50, 'Campus'),
+    caption: clampStr(item.caption, 400, 'Campus photo'),
+    alt: clampStr(item.alt, 240),
+    imageUrl: clampStr(item.imageUrl, 500),
+    videoUrl: clampStr(item.videoUrl, 500),
+    featured: Boolean(item.featured),
+    updatedAt: serverTimestamp(),
+    updatedBy: uid,
+  };
+
+  try {
+    const ref = doc(db, 'gallery', safeId);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      await setDoc(ref, { ...payload, createdAt: serverTimestamp() });
+    } else {
+      await updateDoc(ref, payload);
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `gallery/${safeId}`);
+  }
+}
+
+export async function removeGalleryItem(itemId: string): Promise<void> {
+  const safeId = clampId(itemId);
+  try {
+    await deleteDoc(doc(db, 'gallery', safeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `gallery/${safeId}`);
+  }
+}
+
+export async function upsertNewsItem(item: NewsItem): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Authentication required.');
+  const safeId = clampId(item.id);
+  const payload = {
+    date: clampDate(item.date),
+    category: clampStr(item.category, 50, 'Announcement'),
+    title: clampStr(item.title, 180, 'School Update'),
+    caption: clampStr(item.caption, 1500, 'Details coming soon.'),
+    alt: clampStr(item.alt, 240),
+    imageUrl: clampStr(item.imageUrl, 500),
+    facebookUrl: clampStr(item.facebookUrl, 500),
+    videoUrl: clampStr(item.videoUrl, 500),
+    pinned: Boolean(item.pinned),
+    updatedAt: serverTimestamp(),
+    updatedBy: uid,
+  };
+
+  try {
+    const ref = doc(db, 'news', safeId);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      await setDoc(ref, { ...payload, createdAt: serverTimestamp() });
+    } else {
+      await updateDoc(ref, payload);
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `news/${safeId}`);
+  }
+}
+
+export async function removeNewsItem(itemId: string): Promise<void> {
+  const safeId = clampId(itemId);
+  try {
+    await deleteDoc(doc(db, 'news', safeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `news/${safeId}`);
+  }
+}
+
+export async function submitPublicInquiry(input: {
+  parentName: string;
+  studentName: string;
+  email: string;
+  phone: string;
+  gradeLevel: string;
+  inquiryType: 'Admissions' | 'General' | 'Campus Visit';
+  message: string;
+}): Promise<string> {
+  const id = `inq_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const payload = {
+    parentName: clampStr(input.parentName, 120),
+    studentName: clampStr(input.studentName, 120),
+    email: clampStr(input.email, 160),
+    phone: clampStr(input.phone, 40),
+    gradeLevel: clampStr(input.gradeLevel, 60, 'Undecided'),
+    inquiryType: input.inquiryType,
+    message: clampStr(input.message, 1500),
+    status: 'new',
+    adminNotes: '',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(doc(db, 'inquiries', id), payload);
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `inquiries/${id}`);
+  }
+}
+
+export async function fetchInquiries(): Promise<InquiryItem[]> {
+  try {
+    const q = query(
+      collection(db, 'inquiries'),
+      where('status', 'in', ['new', 'contacted', 'enrolled', 'archived']),
+      orderBy('createdAt', 'desc'),
+      limit(100)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((docSnap) => ({
+      id: docSnap.id,
+      ...(docSnap.data() as Omit<InquiryItem, 'id'>),
+    }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'inquiries');
+  }
+}
+
+export async function updateInquiry(
+  inquiryId: string,
+  status: InquiryStatus,
+  adminNotes: string
+): Promise<void> {
+  const safeId = clampId(inquiryId);
+  try {
+    await updateDoc(doc(db, 'inquiries', safeId), {
+      status,
+      adminNotes: clampStr(adminNotes, 1000),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `inquiries/${safeId}`);
+  }
+}
+
+export async function removeInquiry(inquiryId: string): Promise<void> {
+  const safeId = clampId(inquiryId);
+  try {
+    await deleteDoc(doc(db, 'inquiries', safeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `inquiries/${safeId}`);
+  }
+}
+
+export async function fetchAdminUsers(): Promise<AdminUserRecord[]> {
+  try {
+    const q = query(collection(db, 'admins'), where('role', '==', 'admin'), limit(50));
+    const snap = await getDocs(q);
+    return snap.docs.map((docSnap) => ({
+      id: docSnap.id,
+      ...(docSnap.data() as Omit<AdminUserRecord, 'id'>),
+    }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'admins');
+  }
+}
+
+export async function addAdminUser(uid: string, email: string, displayName: string): Promise<void> {
+  const currentUid = auth.currentUser?.uid;
+  if (!currentUid) throw new Error('Authentication required.');
+  const safeUid = clampId(uid);
+  try {
+    await setDoc(doc(db, 'admins', safeUid), {
+      email: clampStr(email, 160),
+      displayName: clampStr(displayName, 120, email),
+      role: 'admin',
+      addedBy: currentUid,
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `admins/${safeUid}`);
+  }
+}
+
+export async function removeAdminUser(uid: string): Promise<void> {
+  const safeUid = clampId(uid);
+  try {
+    await deleteDoc(doc(db, 'admins', safeUid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `admins/${safeUid}`);
+  }
+}
