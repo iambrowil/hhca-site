@@ -1,6 +1,5 @@
 import { MotionConfig } from 'motion/react';
-import { useEffect, useState } from 'react';
-import { AdminConsole } from './components/admin/AdminConsole';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { DynamicSectionRenderer } from './components/DynamicSectionRenderer';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { GallerySection } from './components/GallerySection';
@@ -18,6 +17,10 @@ declare global {
     gtag?: (...args: unknown[]) => void;
   }
 }
+
+const AdminConsole = lazy(() =>
+  import('./components/admin/AdminConsole').then((m) => ({ default: m.AdminConsole }))
+);
 
 const SECTION_DOM_MAP: Record<string, AnalyticsSectionKey> = {
   home: 'home',
@@ -185,7 +188,17 @@ function HhcaWebsiteApp() {
   };
 
   if (adminView) {
-    return <AdminConsole onExitAdmin={exitAdmin} />;
+    return (
+      <Suspense
+        fallback={
+          <div className="min-h-screen flex items-center justify-center bg-[#f6f4ef] text-[#352620] text-sm font-medium">
+            Loading Staff Portal...
+          </div>
+        }
+      >
+        <AdminConsole onExitAdmin={exitAdmin} />
+      </Suspense>
+    );
   }
 
   const orderedSections = [...sections].sort((a, b) => a.order - b.order);
