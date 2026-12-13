@@ -45,10 +45,11 @@ Official web application and built-in Content Management System (CMS) for **Holy
 
 ## Deployment & Handover Setup
 
-### 1. Hosting (Cloudflare Pages, Vercel, Netlify, or GitHub Pages)
-- **Cloudflare Pages / Vercel / Netlify** *(Recommended for clean custom or `.pages.dev` / `.vercel.app` URLs)*:
-  - Build command: `npm run build`
+### 1. Hosting (Cloudflare Pages / Workers, Vercel, Netlify, or GitHub Pages)
+- **Cloudflare Workers & Pages / Vercel / Netlify** *(Recommended for clean `.pages.dev` / `.vercel.app` or custom `.edu.ph` URLs)*:
+  - Build command: `npm install && npm run build` (or `npm run build` on Cloudflare Pages)
   - Output directory: `dist`
+  - If using **Cloudflare Workers Builds** and it fails looking for a lockfile (`npm ci` / `bun install --frozen-lockfile`), add build variable `SKIP_DEPENDENCY_INSTALL` = `true` under **Settings → Build → Variables and secrets** and set the build command to `npm install && npm run build`.
 - **GitHub Pages**:
   - Included workflow: `.github/workflows/deploy.yml`
   - Enable **Settings → Pages → Source: GitHub Actions**.

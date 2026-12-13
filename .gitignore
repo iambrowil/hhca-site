@@ -4,6 +4,7 @@ dist/
 coverage/
 uploads/
 public/assets/aistudio/
+bun.lock
 .DS_Store
 *.log
 .env*
