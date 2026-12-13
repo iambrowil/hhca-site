@@ -138,3 +138,25 @@ export interface AccessRequestRecord {
   createdAt?: unknown;
   updatedAt?: unknown;
 }
+
+export type AnalyticsSectionKey =
+  | 'home'
+  | 'about'
+  | 'academics'
+  | 'admissions'
+  | 'campus'
+  | 'news'
+  | 'contact';
+
+export interface SiteAnalyticsDay {
+  date: string;
+  visits: number;
+  homeViews: number;
+  aboutViews: number;
+  academicsViews: number;
+  admissionsViews: number;
+  campusViews: number;
+  newsViews: number;
+  contactViews: number;
+  updatedAt?: unknown;
+}

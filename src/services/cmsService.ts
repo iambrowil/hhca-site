@@ -4,6 +4,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  increment,
   limit,
   orderBy,
   query,
@@ -23,11 +24,13 @@ import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import type {
   AccessRequestRecord,
   AdminUserRecord,
+  AnalyticsSectionKey,
   GalleryItem,
   InquiryItem,
   InquiryStatus,
   NewsItem,
   PageSection,
+  SiteAnalyticsDay,
   SiteConfig,
   StaffRole,
 } from '../types/cms';
@@ -664,5 +667,67 @@ export async function reviewAccessRequest(
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `access_requests/${safeUid}`);
+  }
+}
+
+export function getManilaDateKey(date = new Date()): string {
+  try {
+    const formatted = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Manila',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(date);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(formatted)) return formatted;
+  } catch {
+    // fallback below
+  }
+  return date.toISOString().slice(0, 10);
+}
+
+export async function recordSiteAnalyticsDelta(
+  dateKey: string,
+  delta: Partial<Record<'visits' | AnalyticsSectionKey, boolean>>
+): Promise<void> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return;
+  const hasAny = Object.values(delta).some(Boolean);
+  if (!hasAny) return;
+
+  try {
+    await setDoc(
+      doc(db, 'site_analytics', dateKey),
+      {
+        date: dateKey,
+        visits: increment(delta.visits ? 1 : 0),
+        homeViews: increment(delta.home ? 1 : 0),
+        aboutViews: increment(delta.about ? 1 : 0),
+        academicsViews: increment(delta.academics ? 1 : 0),
+        admissionsViews: increment(delta.admissions ? 1 : 0),
+        campusViews: increment(delta.campus ? 1 : 0),
+        newsViews: increment(delta.news ? 1 : 0),
+        contactViews: increment(delta.contact ? 1 : 0),
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+  } catch {
+    // Never interrupt public visitor browsing if offline or blocked by browser extensions
+  }
+}
+
+export async function fetchSiteAnalyticsDays(): Promise<SiteAnalyticsDay[]> {
+  try {
+    const q = query(
+      collection(db, 'site_analytics'),
+      where('visits', '>=', 0),
+      limit(60)
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((docSnap) => docSnap.data() as SiteAnalyticsDay)
+      .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d.date))
+      .sort((a, b) => a.date.localeCompare(b.date));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'site_analytics');
   }
 }

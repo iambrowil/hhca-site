@@ -66,6 +66,10 @@ service cloud.firestore {
       return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
     }
 
+    function isValidCounter(val) {
+      return val is int && val >= 0 && val <= 10000000;
+    }
+
     // ---------- Entity Validation Blueprints ----------
     function isValidSiteConfig(data) {
       return data.keys().hasAll([
@@ -264,6 +268,28 @@ service cloud.firestore {
         data.updatedAt == request.time;
     }
 
+    function isValidSiteAnalyticsDay(data, dateKey) {
+      return data.keys().hasAll([
+          'date', 'visits', 'homeViews', 'aboutViews', 'academicsViews',
+          'admissionsViews', 'campusViews', 'newsViews', 'contactViews', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'date', 'visits', 'homeViews', 'aboutViews', 'academicsViews',
+          'admissionsViews', 'campusViews', 'newsViews', 'contactViews', 'updatedAt'
+        ]) &&
+        isValidDateStr(data.date) &&
+        data.date == dateKey &&
+        isValidCounter(data.visits) &&
+        isValidCounter(data.homeViews) &&
+        isValidCounter(data.aboutViews) &&
+        isValidCounter(data.academicsViews) &&
+        isValidCounter(data.admissionsViews) &&
+        isValidCounter(data.campusViews) &&
+        isValidCounter(data.newsViews) &&
+        isValidCounter(data.contactViews) &&
+        data.updatedAt == request.time;
+    }
+
     // ---------- Connection Check ----------
     match /test/{docId} {
       allow get: if docId == 'connection';
@@ -398,6 +424,38 @@ service cloud.firestore {
           )
         );
       allow delete: if isValidId(requestId) && (isAdmin() || (isSignedIn() && request.auth.uid == requestId));
+    }
+
+    // ---------- Built-In Daily Visitor & Section Analytics ----------
+    match /site_analytics/{dateKey} {
+      allow get: if isValidDateStr(dateKey) && isAdmin();
+      allow list: if isAdmin() && resource.data.visits >= 0;
+      allow create: if isValidDateStr(dateKey) &&
+        isValidSiteAnalyticsDay(incoming(), dateKey) &&
+        incoming().visits <= 1 &&
+        incoming().homeViews <= 1 &&
+        incoming().aboutViews <= 1 &&
+        incoming().academicsViews <= 1 &&
+        incoming().admissionsViews <= 1 &&
+        incoming().campusViews <= 1 &&
+        incoming().newsViews <= 1 &&
+        incoming().contactViews <= 1;
+      allow update: if isValidDateStr(dateKey) &&
+        isValidSiteAnalyticsDay(incoming(), dateKey) &&
+        incoming().date == existing().date &&
+        incoming().visits >= existing().visits && incoming().visits <= existing().visits + 1 &&
+        incoming().homeViews >= existing().homeViews && incoming().homeViews <= existing().homeViews + 1 &&
+        incoming().aboutViews >= existing().aboutViews && incoming().aboutViews <= existing().aboutViews + 1 &&
+        incoming().academicsViews >= existing().academicsViews && incoming().academicsViews <= existing().academicsViews + 1 &&
+        incoming().admissionsViews >= existing().admissionsViews && incoming().admissionsViews <= existing().admissionsViews + 1 &&
+        incoming().campusViews >= existing().campusViews && incoming().campusViews <= existing().campusViews + 1 &&
+        incoming().newsViews >= existing().newsViews && incoming().newsViews <= existing().newsViews + 1 &&
+        incoming().contactViews >= existing().contactViews && incoming().contactViews <= existing().contactViews + 1 &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'date', 'visits', 'homeViews', 'aboutViews', 'academicsViews',
+          'admissionsViews', 'campusViews', 'newsViews', 'contactViews', 'updatedAt'
+        ]);
+      allow delete: if false;
     }
   }
 }

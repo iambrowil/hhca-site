@@ -119,4 +119,23 @@ export const dirtyDozenTests: SecurityTestCase[] = [
     payload: { items: Array.from({ length: 25 }, (_, i) => ({ title: `Item ${i}` })) },
     expected: 'PERMISSION_DENIED',
   },
+  {
+    id: 13,
+    name: 'Public visitor inflating site_analytics counter beyond +1',
+    collection: 'site_analytics/2026-12-13',
+    operation: 'create',
+    auth: null,
+    payload: {
+      date: '2026-12-13',
+      visits: 5000,
+      homeViews: 5000,
+      aboutViews: 0,
+      academicsViews: 0,
+      admissionsViews: 0,
+      campusViews: 0,
+      newsViews: 0,
+      contactViews: 0,
+    },
+    expected: 'PERMISSION_DENIED',
+  },
 ];

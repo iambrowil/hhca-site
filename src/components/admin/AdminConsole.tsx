@@ -33,6 +33,7 @@ import {
   fetchAccessRequests,
   fetchAdminUsers,
   fetchInquiries,
+  fetchSiteAnalyticsDays,
   initializeDefaultCmsInFirestore,
   removeAdminUser,
   removeGalleryItem,
@@ -57,6 +58,7 @@ import type {
   PageSection,
   SectionLayoutType,
   SectionSubItem,
+  SiteAnalyticsDay,
   SiteConfig,
   StaffRole,
 } from '../../types/cms';
@@ -131,8 +133,9 @@ export function AdminConsole({ onExitAdmin }: AdminConsoleProps) {
     setConfigDraft(siteConfig);
   }, [siteConfig]);
 
-  // Admin-only collections: Inquiries, Team Roster & Access Requests
+  // Admin-only collections: Inquiries, Traffic Analytics, Team Roster & Access Requests
   const [inquiries, setInquiries] = useState<InquiryItem[]>([]);
+  const [trafficDays, setTrafficDays] = useState<SiteAnalyticsDay[]>([]);
   const [inquiryFilter, setInquiryFilter] = useState<'all' | InquiryStatus>('all');
   const [adminUsers, setAdminUsers] = useState<AdminUserRecord[]>([]);
   const [accessRequests, setAccessRequests] = useState<AccessRequestRecord[]>([]);
@@ -183,14 +186,16 @@ export function AdminConsole({ onExitAdmin }: AdminConsoleProps) {
   const loadAdminOnlyCollections = useCallback(async () => {
     if (!isAdmin) return;
     try {
-      const [inqList, admList, reqList] = await Promise.all([
+      const [inqList, admList, reqList, analyticsList] = await Promise.all([
         fetchInquiries(),
         fetchAdminUsers(),
         fetchAccessRequests(),
+        fetchSiteAnalyticsDays(),
       ]);
       setInquiries(inqList);
       setAdminUsers(admList);
       setAccessRequests(reqList);
+      setTrafficDays(analyticsList);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to load admin records.');
     }
@@ -545,7 +550,6 @@ export function AdminConsole({ onExitAdmin }: AdminConsoleProps) {
       adminOnly: true,
       badgeCount: pendingRequests.length,
     },
-    { id: 'profile', label: 'Profile & Settings', icon: Settings },
   ];
   const NAV_ITEMS = ALL_NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin);
 
@@ -640,7 +644,9 @@ export function AdminConsole({ onExitAdmin }: AdminConsoleProps) {
               <span>HHCA Website</span>
               <span className="mx-2">/</span>
               <span className="font-semibold text-[#201d1e] dark:text-neutral-100">
-                {NAV_ITEMS.find((n) => n.id === activeTab)?.label}
+                {activeTab === 'profile'
+                  ? 'Profile & Account Settings'
+                  : NAV_ITEMS.find((n) => n.id === activeTab)?.label}
               </span>
             </div>
 
@@ -947,6 +953,7 @@ export function AdminConsole({ onExitAdmin }: AdminConsoleProps) {
                 gallery={gallery}
                 news={news}
                 inquiries={inquiries}
+                trafficDays={trafficDays}
                 onOpenIntegrations={() => setActiveTab('identity')}
               />
             )}

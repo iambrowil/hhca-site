@@ -9,6 +9,7 @@
 4. **Access Request Self-Registration Guard**: Signed-in users may create `/access_requests/{uid}` strictly for their own UID (`requestId == request.auth.uid`), with `email == request.auth.token.email`, `status == 'pending'`, and `reviewedBy == ''`. They cannot self-approve (`status: 'approved'`) or write directly to `/admins/{uid}`.
 5. **Self-Profile Display Name Integrity**: Verified staff members may `get` their own `/admins/{uid}` record and update only `displayName`; they cannot change `role`, `email`, `addedBy`, or `createdAt`.
 6. **Path ID & Payload Hardening**: Every single-doc operation validates `isValidId(id)` (`^[a-zA-Z0-9_\-]+$`, max 128 chars). Every string validates type, max length, and safe character patterns (`gaMeasurementId`, `cloudinaryCloudName`, `cloudinaryUploadPreset`); arrays validate `size() <= 12`.
+7. **Built-In Visitor Analytics Isolation**: `/site_analytics/{dateKey}` requires `dateKey` (`YYYY-MM-DD`) matching `data.date`, restricts reads (`get`/`list`) to verified **admins** only, and restricts writes to monotonic `+0` / `+1` integer increments with `updatedAt == request.time`.
 
 ## 2. The "Dirty Dozen" Adversarial Payloads
 1. Unauthenticated write to `/site_config/main` -> `PERMISSION_DENIED`.
@@ -23,3 +24,4 @@
 10. Oversized ID poisoning (`300 chars`) or invalid GA4/Cloudinary pattern -> `PERMISSION_DENIED`.
 11. Timestamp spoofing (`createdAt` backdated or changed on update) -> `PERMISSION_DENIED`.
 12. Unbounded array injection (`items` with 25 items) in `/sections/custom1` -> `PERMISSION_DENIED`.
+13. Public visitor trying to read `/site_analytics` or spike `visits: 5000` -> `PERMISSION_DENIED`.

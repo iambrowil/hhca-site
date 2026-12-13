@@ -268,6 +268,35 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "SiteAnalyticsDay": {
+      "title": "SiteAnalyticsDay",
+      "description": "Privacy-friendly daily visitor and section view counters keyed by YYYY-MM-DD.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "visits": { "type": "number" },
+        "homeViews": { "type": "number" },
+        "aboutViews": { "type": "number" },
+        "academicsViews": { "type": "number" },
+        "admissionsViews": { "type": "number" },
+        "campusViews": { "type": "number" },
+        "newsViews": { "type": "number" },
+        "contactViews": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "date",
+        "visits",
+        "homeViews",
+        "aboutViews",
+        "academicsViews",
+        "admissionsViews",
+        "campusViews",
+        "newsViews",
+        "contactViews",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -298,6 +327,10 @@
     "/access_requests/{requestId}": {
       "schema": { "$ref": "#/entities/AccessRequest" },
       "description": "Staff registration requests awaiting admin approval, keyed by requester UID."
+    },
+    "/site_analytics/{dateKey}": {
+      "schema": { "$ref": "#/entities/SiteAnalyticsDay" },
+      "description": "Daily visitor and section view counters keyed by YYYY-MM-DD. Bounded +1 public increment only; admin-only read."
     }
   }
 }

@@ -9,6 +9,8 @@ import { NewsSection } from './components/NewsSection';
 import { SiteFooter } from './components/SiteFooter';
 import { SiteHeader } from './components/SiteHeader';
 import { CmsProvider, useCms } from './context/CmsContext';
+import { getManilaDateKey, recordSiteAnalyticsDelta } from './services/cmsService';
+import type { AnalyticsSectionKey } from './types/cms';
 
 declare global {
   interface Window {
@@ -16,6 +18,18 @@ declare global {
     gtag?: (...args: unknown[]) => void;
   }
 }
+
+const SECTION_DOM_MAP: Record<string, AnalyticsSectionKey> = {
+  home: 'home',
+  about: 'about',
+  academics: 'academics',
+  admissions: 'admissions',
+  'student-life': 'campus',
+  gallery: 'campus',
+  news: 'news',
+  announcements: 'news',
+  contact: 'contact',
+};
 
 function HhcaWebsiteApp() {
   const { isStaff, siteConfig, sections, gallery, news } = useCms();
@@ -58,6 +72,101 @@ function HhcaWebsiteApp() {
     window.gtag('js', new Date());
     window.gtag('config', id, { anonymize_ip: true });
   }, [siteConfig.gaMeasurementId]);
+
+  // Session-batched visitor & section tracking on the public website
+  useEffect(() => {
+    if (adminView) return;
+
+    const dateKey = getManilaDateKey();
+    const storageKey = `hhca_analytics_v1_${dateKey}`;
+
+    const readSeen = (): Set<string> => {
+      try {
+        const raw = window.sessionStorage.getItem(storageKey);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return new Set(Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : []);
+      } catch {
+        return new Set();
+      }
+    };
+
+    const writeSeen = (seen: Set<string>) => {
+      try {
+        window.sessionStorage.setItem(storageKey, JSON.stringify(Array.from(seen)));
+      } catch {
+        // ignore storage errors
+      }
+    };
+
+    const seen = readSeen();
+    const pending = new Set<'visits' | AnalyticsSectionKey>();
+    let timerId: number | null = null;
+
+    const flush = () => {
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+        timerId = null;
+      }
+      if (pending.size === 0) return;
+
+      const delta: Partial<Record<'visits' | AnalyticsSectionKey, boolean>> = {};
+      for (const key of pending) {
+        if (!seen.has(key)) {
+          delta[key] = true;
+          seen.add(key);
+        }
+      }
+      pending.clear();
+      writeSeen(seen);
+
+      if (Object.keys(delta).length > 0) {
+        void recordSiteAnalyticsDelta(dateKey, delta);
+      }
+    };
+
+    const enqueue = (key: 'visits' | AnalyticsSectionKey, delayMs = 2000) => {
+      if (seen.has(key) || pending.has(key)) return;
+      pending.add(key);
+      if (timerId === null) {
+        timerId = window.setTimeout(flush, delayMs);
+      }
+    };
+
+    if (!seen.has('visits')) {
+      enqueue('visits', 1200);
+      enqueue('home', 1200);
+    }
+
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            const mapped = SECTION_DOM_MAP[entry.target.id];
+            if (mapped) {
+              enqueue(mapped, 2000);
+            }
+          }
+        },
+        { threshold: 0.3 }
+      );
+
+      for (const domId of Object.keys(SECTION_DOM_MAP)) {
+        const el = document.getElementById(domId);
+        if (el) observer.observe(el);
+      }
+    }
+
+    const onPageHide = () => flush();
+    window.addEventListener('pagehide', onPageHide);
+
+    return () => {
+      window.removeEventListener('pagehide', onPageHide);
+      if (observer) observer.disconnect();
+      flush();
+    };
+  }, [adminView, sections.length]);
 
   const openAdmin = () => {
     window.location.hash = '#/admin';
