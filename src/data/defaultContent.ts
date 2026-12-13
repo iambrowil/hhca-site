@@ -61,6 +61,9 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
   announcementCtaUrl: 'https://www.facebook.com/hhca.sc',
   studentLifeImageUrl: '/src/assets/images/campus_arts_sports_1797024989559.jpg',
   studentLifeCaption: 'HOLY HEART CHRISTIAN ACADEMY · TONDO, MANILA',
+  gaMeasurementId: '',
+  cloudinaryCloudName: '',
+  cloudinaryUploadPreset: '',
 };
 
 export const DEFAULT_SECTIONS: PageSection[] = [

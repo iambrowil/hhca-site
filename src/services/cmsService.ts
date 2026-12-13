@@ -21,6 +21,7 @@ import {
 } from '../data/defaultContent';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import type {
+  AccessRequestRecord,
   AdminUserRecord,
   GalleryItem,
   InquiryItem,
@@ -28,6 +29,7 @@ import type {
   NewsItem,
   PageSection,
   SiteConfig,
+  StaffRole,
 } from '../types/cms';
 
 function clampStr(value: unknown, maxLen: number, fallback = ''): string {
@@ -43,6 +45,16 @@ function clampId(id: string): string {
 function clampDate(value: unknown): string {
   const str = typeof value === 'string' ? value.trim() : '';
   return /^\d{4}-\d{2}-\d{2}$/.test(str) ? str : new Date().toISOString().slice(0, 10);
+}
+
+function sanitizeGaId(value: unknown): string {
+  const str = typeof value === 'string' ? value.trim().toUpperCase() : '';
+  return /^G-[A-Z0-9]{6,20}$/.test(str) ? str : '';
+}
+
+function sanitizeSlugToken(value: unknown, maxLen = 80): string {
+  const str = typeof value === 'string' ? value.trim() : '';
+  return /^[a-zA-Z0-9_-]+$/.test(str) ? str.slice(0, maxLen) : '';
 }
 
 export async function fetchPublicCmsData(includeHiddenSections = false): Promise<{
@@ -208,6 +220,9 @@ export async function saveSiteConfig(config: SiteConfig): Promise<void> {
     announcementCtaUrl: clampStr(config.announcementCtaUrl, 300, DEFAULT_SITE_CONFIG.facebookUrl),
     studentLifeImageUrl: clampStr(config.studentLifeImageUrl, 500),
     studentLifeCaption: clampStr(config.studentLifeCaption, 200),
+    gaMeasurementId: sanitizeGaId(config.gaMeasurementId),
+    cloudinaryCloudName: sanitizeSlugToken(config.cloudinaryCloudName, 80),
+    cloudinaryUploadPreset: sanitizeSlugToken(config.cloudinaryUploadPreset, 80),
     updatedAt: serverTimestamp(),
     updatedBy: uid,
   };
@@ -444,7 +459,11 @@ export async function removeInquiry(inquiryId: string): Promise<void> {
 
 export async function fetchAdminUsers(): Promise<AdminUserRecord[]> {
   try {
-    const q = query(collection(db, 'admins'), where('role', '==', 'admin'), limit(50));
+    const q = query(
+      collection(db, 'admins'),
+      where('role', 'in', ['admin', 'moderator']),
+      limit(50)
+    );
     const snap = await getDocs(q);
     return snap.docs.map((docSnap) => ({
       id: docSnap.id,
@@ -455,7 +474,12 @@ export async function fetchAdminUsers(): Promise<AdminUserRecord[]> {
   }
 }
 
-export async function addAdminUser(uid: string, email: string, displayName: string): Promise<void> {
+export async function addAdminUser(
+  uid: string,
+  email: string,
+  displayName: string,
+  role: StaffRole = 'admin'
+): Promise<void> {
   const currentUid = auth.currentUser?.uid;
   if (!currentUid) throw new Error('Authentication required.');
   const safeUid = clampId(uid);
@@ -463,12 +487,49 @@ export async function addAdminUser(uid: string, email: string, displayName: stri
     await setDoc(doc(db, 'admins', safeUid), {
       email: clampStr(email, 160),
       displayName: clampStr(displayName, 120, email),
-      role: 'admin',
+      role,
       addedBy: currentUid,
       createdAt: serverTimestamp(),
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `admins/${safeUid}`);
+  }
+}
+
+export async function updateStaffMemberRole(uid: string, role: StaffRole): Promise<void> {
+  const safeUid = clampId(uid);
+  try {
+    await updateDoc(doc(db, 'admins', safeUid), { role });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `admins/${safeUid}`);
+  }
+}
+
+export async function updateOwnStaffDisplayName(
+  uid: string,
+  displayName: string,
+  email: string,
+  createIfAdminMissing = false
+): Promise<void> {
+  const safeUid = clampId(uid);
+  const cleanName = clampStr(displayName, 120);
+  if (!cleanName) throw new Error('Display name cannot be empty.');
+  const ref = doc(db, 'admins', safeUid);
+  try {
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      await updateDoc(ref, { displayName: cleanName });
+    } else if (createIfAdminMissing) {
+      await setDoc(ref, {
+        email: clampStr(email, 160),
+        displayName: cleanName,
+        role: 'admin',
+        addedBy: safeUid,
+        createdAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `admins/${safeUid}`);
   }
 }
 
@@ -478,5 +539,130 @@ export async function removeAdminUser(uid: string): Promise<void> {
     await deleteDoc(doc(db, 'admins', safeUid));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `admins/${safeUid}`);
+  }
+}
+
+export async function fetchMyAccessRequest(uid: string): Promise<AccessRequestRecord | null> {
+  const safeUid = clampId(uid);
+  try {
+    const snap = await getDoc(doc(db, 'access_requests', safeUid));
+    if (!snap.exists()) return null;
+    return {
+      id: snap.id,
+      ...(snap.data() as Omit<AccessRequestRecord, 'id'>),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `access_requests/${safeUid}`);
+  }
+}
+
+export async function fetchAccessRequests(): Promise<AccessRequestRecord[]> {
+  try {
+    const q = query(
+      collection(db, 'access_requests'),
+      where('status', 'in', ['pending', 'approved', 'declined']),
+      limit(50)
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((docSnap) => ({
+        id: docSnap.id,
+        ...(docSnap.data() as Omit<AccessRequestRecord, 'id'>),
+      }))
+      .sort((a, b) => {
+        const ta = (a.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
+        const tb = (b.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
+        return tb - ta;
+      });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'access_requests');
+  }
+}
+
+export async function submitAccessRequest(input: {
+  displayName: string;
+  requestedRole: StaffRole;
+  note: string;
+}): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !user.email) {
+    throw new Error('Signed-in user email is required to request access.');
+  }
+  const safeUid = clampId(user.uid);
+  const ref = doc(db, 'access_requests', safeUid);
+  try {
+    const snap = await getDoc(ref);
+    if (snap.exists() && snap.data().status === 'declined') {
+      await updateDoc(ref, {
+        displayName: clampStr(input.displayName, 120, user.email),
+        requestedRole: input.requestedRole,
+        note: clampStr(input.note, 300),
+        status: 'pending',
+        reviewedBy: '',
+        updatedAt: serverTimestamp(),
+      });
+    } else if (!snap.exists()) {
+      await setDoc(ref, {
+        uid: user.uid,
+        email: clampStr(user.email, 160),
+        displayName: clampStr(input.displayName, 120, user.email),
+        requestedRole: input.requestedRole,
+        note: clampStr(input.note, 300),
+        status: 'pending',
+        reviewedBy: '',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `access_requests/${safeUid}`);
+  }
+}
+
+export async function reviewAccessRequest(
+  req: AccessRequestRecord,
+  decision: 'approved' | 'declined',
+  finalRole: StaffRole
+): Promise<void> {
+  const currentUid = auth.currentUser?.uid;
+  if (!currentUid) throw new Error('Authentication required.');
+  const safeUid = clampId(req.uid || req.id);
+  const reqRef = doc(db, 'access_requests', safeUid);
+  const adminRef = doc(db, 'admins', safeUid);
+
+  try {
+    const batch = writeBatch(db);
+    if (decision === 'approved') {
+      const existingAdmin = await getDoc(adminRef);
+      if (existingAdmin.exists()) {
+        batch.update(adminRef, {
+          displayName: clampStr(req.displayName, 120, req.email),
+          role: finalRole,
+        });
+      } else {
+        batch.set(adminRef, {
+          email: clampStr(req.email, 160),
+          displayName: clampStr(req.displayName, 120, req.email),
+          role: finalRole,
+          addedBy: currentUid,
+          createdAt: serverTimestamp(),
+        });
+      }
+      batch.update(reqRef, {
+        status: 'approved',
+        requestedRole: finalRole,
+        reviewedBy: currentUid,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.update(reqRef, {
+        status: 'declined',
+        reviewedBy: currentUid,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `access_requests/${safeUid}`);
   }
 }

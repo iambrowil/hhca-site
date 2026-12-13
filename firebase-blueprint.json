@@ -2,7 +2,7 @@
   "entities": {
     "SiteConfig": {
       "title": "SiteConfig",
-      "description": "Global site identity, hero configuration, and contact/announcement settings for Holy Heart Christian Academy.",
+      "description": "Global site identity, hero configuration, integrations, and contact/announcement settings for Holy Heart Christian Academy.",
       "type": "object",
       "properties": {
         "schoolName": { "type": "string", "minLength": 1, "maxLength": 120 },
@@ -31,6 +31,9 @@
         "announcementCtaUrl": { "type": "string", "minLength": 1, "maxLength": 300 },
         "studentLifeImageUrl": { "type": "string", "minLength": 0, "maxLength": 500 },
         "studentLifeCaption": { "type": "string", "minLength": 0, "maxLength": 200 },
+        "gaMeasurementId": { "type": "string", "minLength": 0, "maxLength": 32, "pattern": "^(|G-[A-Z0-9]{6,20})$" },
+        "cloudinaryCloudName": { "type": "string", "minLength": 0, "maxLength": 80, "pattern": "^(|[a-zA-Z0-9_\\-]+)$" },
+        "cloudinaryUploadPreset": { "type": "string", "minLength": 0, "maxLength": 80, "pattern": "^(|[a-zA-Z0-9_\\-]+)$" },
         "updatedAt": { "type": "string", "format": "date-time" },
         "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 }
       },
@@ -61,6 +64,9 @@
         "announcementCtaUrl",
         "studentLifeImageUrl",
         "studentLifeCaption",
+        "gaMeasurementId",
+        "cloudinaryCloudName",
+        "cloudinaryUploadPreset",
         "updatedAt",
         "updatedBy"
       ]
@@ -225,16 +231,43 @@
     },
     "AdminUser": {
       "title": "AdminUser",
-      "description": "Authorized website administrator record keyed by Firebase Auth UID.",
+      "description": "Authorized website administrator or moderator record keyed by Firebase Auth UID.",
       "type": "object",
       "properties": {
         "email": { "type": "string", "minLength": 3, "maxLength": 160 },
         "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
-        "role": { "type": "string", "enum": ["admin"] },
+        "role": { "type": "string", "enum": ["admin", "moderator"] },
         "addedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["email", "displayName", "role", "addedBy", "createdAt"]
+    },
+    "AccessRequest": {
+      "title": "AccessRequest",
+      "description": "Pending, approved, or declined staff access registration keyed by requester Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "requestedRole": { "type": "string", "enum": ["admin", "moderator"] },
+        "note": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "status": { "type": "string", "enum": ["pending", "approved", "declined"] },
+        "reviewedBy": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "requestedRole",
+        "note",
+        "status",
+        "reviewedBy",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -248,11 +281,11 @@
     },
     "/gallery/{itemId}": {
       "schema": { "$ref": "#/entities/GalleryItem" },
-      "description": "Photo and video gallery items. Publicly readable, admin-only write."
+      "description": "Photo and video gallery items. Publicly readable, admin or moderator write."
     },
     "/news/{itemId}": {
       "schema": { "$ref": "#/entities/NewsItem" },
-      "description": "News and activity posts. Publicly readable, admin-only write."
+      "description": "News and activity posts. Publicly readable, admin or moderator write."
     },
     "/inquiries/{inquiryId}": {
       "schema": { "$ref": "#/entities/Inquiry" },
@@ -260,7 +293,11 @@
     },
     "/admins/{adminId}": {
       "schema": { "$ref": "#/entities/AdminUser" },
-      "description": "Authorized admin users keyed by Firebase Auth UID. Admin-only read/write."
+      "description": "Authorized admin and moderator users keyed by Firebase Auth UID."
+    },
+    "/access_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/AccessRequest" },
+      "description": "Staff registration requests awaiting admin approval, keyed by requester UID."
     }
   }
 }

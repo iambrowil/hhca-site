@@ -91,9 +91,9 @@ export function parseVideo(value: string | undefined | null): ParsedVideo | null
 
 export async function compressImageToWebP(
   file: File,
-  maxWidth = 1400,
-  quality = 0.84
-): Promise<{ mimeType: string; dataBase64: string }> {
+  maxWidth = 1600,
+  quality = 0.85
+): Promise<{ mimeType: string; dataBase64: string; blob: Blob }> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('Could not read selected file.'));
@@ -113,12 +113,27 @@ export async function compressImageToWebP(
           return;
         }
         ctx.drawImage(img, 0, 0, width, height);
-        const webpData = canvas.toDataURL('image/webp', quality);
-        if (webpData.startsWith('data:image/webp')) {
-          resolve({ mimeType: 'image/webp', dataBase64: webpData });
+
+        const finishWithType = (mimeType: string) => {
+          const dataBase64 = canvas.toDataURL(mimeType, quality);
+          canvas.toBlob(
+            (blob) => {
+              if (!blob) {
+                reject(new Error('Image encoding failed.'));
+                return;
+              }
+              resolve({ mimeType, dataBase64, blob });
+            },
+            mimeType,
+            quality
+          );
+        };
+
+        const testWebp = canvas.toDataURL('image/webp', quality);
+        if (testWebp.startsWith('data:image/webp')) {
+          finishWithType('image/webp');
         } else {
-          const jpegData = canvas.toDataURL('image/jpeg', quality);
-          resolve({ mimeType: 'image/jpeg', dataBase64: jpegData });
+          finishWithType('image/jpeg');
         }
       };
       img.src = String(reader.result);
@@ -127,13 +142,53 @@ export async function compressImageToWebP(
   });
 }
 
-export async function uploadImageFile(file: File, idToken: string): Promise<string> {
+export interface UploadImageOptions {
+  idToken: string;
+  cloudinaryCloudName?: string;
+  cloudinaryUploadPreset?: string;
+}
+
+export async function uploadImageFile(
+  file: File,
+  options: UploadImageOptions
+): Promise<string> {
   const compressed = await compressImageToWebP(file);
+  const cloudName = (options.cloudinaryCloudName || '').trim();
+  const uploadPreset = (options.cloudinaryUploadPreset || '').trim();
+
+  // 1. Prefer direct Cloudinary browser upload when configured (works on GitHub Pages + Node)
+  if (
+    cloudName &&
+    uploadPreset &&
+    /^[a-zA-Z0-9_-]+$/.test(cloudName) &&
+    /^[a-zA-Z0-9_-]+$/.test(uploadPreset)
+  ) {
+    const form = new FormData();
+    form.append('file', compressed.blob, file.name.replace(/\.[^.]+$/, '') + '.webp');
+    form.append('upload_preset', uploadPreset);
+    form.append('folder', 'hhca-website');
+
+    const cloudRes = await fetch(
+      `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/image/upload`,
+      { method: 'POST', body: form }
+    );
+    const cloudCt = cloudRes.headers.get('content-type') || '';
+    const cloudData = cloudCt.includes('application/json') ? await cloudRes.json() : null;
+    if (!cloudRes.ok || !cloudData?.secure_url) {
+      throw new Error(
+        cloudData?.error?.message ||
+          'Cloudinary upload failed. Check your Cloud Name and Unsigned Upload Preset in Site Settings.'
+      );
+    }
+    return cloudData.secure_url as string;
+  }
+
+  // 2. Fallback to Express server /api/upload when running Node backend
   const res = await fetch('/api/upload', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
+      Authorization: `Bearer ${options.idToken}`,
     },
     body: JSON.stringify({
       filename: file.name,
@@ -141,6 +196,14 @@ export async function uploadImageFile(file: File, idToken: string): Promise<stri
       dataBase64: compressed.dataBase64,
     }),
   });
+
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    throw new Error(
+      'Direct upload is unavailable on static hosting (GitHub Pages). Configure Cloudinary in Site Identity & Integrations, paste an HTTPS image URL, or pick from the Campus Library.'
+    );
+  }
+
   const data = await res.json();
   if (!res.ok) {
     throw new Error(data.error || 'Failed to upload image.');

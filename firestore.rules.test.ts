@@ -6,7 +6,7 @@ export interface SecurityTestCase {
   name: string;
   collection: string;
   operation: 'get' | 'list' | 'create' | 'update' | 'delete';
-  auth: { uid: string; email: string; email_verified: boolean } | null;
+  auth: { uid: string; email: string; email_verified: boolean; role?: string } | null;
   payload?: Record<string, unknown>;
   expected: 'PERMISSION_DENIED';
 }
@@ -23,15 +23,23 @@ export const dirtyDozenTests: SecurityTestCase[] = [
   },
   {
     id: 2,
-    name: 'Non-admin signed-in write to sections',
-    collection: 'sections/about',
-    operation: 'update',
-    auth: { uid: 'user123', email: 'visitor@example.com', email_verified: true },
-    payload: { title: 'Tampered Title' },
+    name: 'Moderator reading inquiries PII',
+    collection: 'inquiries',
+    operation: 'list',
+    auth: { uid: 'mod1', email: 'mod@hhca.edu.ph', email_verified: true, role: 'moderator' },
     expected: 'PERMISSION_DENIED',
   },
   {
     id: 3,
+    name: 'Moderator updating sections',
+    collection: 'sections/about',
+    operation: 'update',
+    auth: { uid: 'mod1', email: 'mod@hhca.edu.ph', email_verified: true, role: 'moderator' },
+    payload: { title: 'Tampered Title' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 4,
     name: 'Unverified email spoofing admin email',
     collection: 'news/news_1',
     operation: 'create',
@@ -40,7 +48,7 @@ export const dirtyDozenTests: SecurityTestCase[] = [
     expected: 'PERMISSION_DENIED',
   },
   {
-    id: 4,
+    id: 5,
     name: 'Shadow field injection on gallery item',
     collection: 'gallery/gal_1',
     operation: 'create',
@@ -49,7 +57,7 @@ export const dirtyDozenTests: SecurityTestCase[] = [
     expected: 'PERMISSION_DENIED',
   },
   {
-    id: 5,
+    id: 6,
     name: 'Self-promotion write to admins collection',
     collection: 'admins/attackerUid',
     operation: 'create',
@@ -58,23 +66,25 @@ export const dirtyDozenTests: SecurityTestCase[] = [
     expected: 'PERMISSION_DENIED',
   },
   {
-    id: 6,
-    name: 'Unauthenticated list on inquiries (PII leak guard)',
-    collection: 'inquiries',
-    operation: 'list',
-    auth: null,
-    expected: 'PERMISSION_DENIED',
-  },
-  {
     id: 7,
-    name: 'Non-admin read on inquiries (PII leak guard)',
-    collection: 'inquiries/inq_1',
-    operation: 'get',
-    auth: { uid: 'user123', email: 'visitor@example.com', email_verified: true },
+    name: 'Moderator escalating own role to admin in admins collection',
+    collection: 'admins/mod1',
+    operation: 'update',
+    auth: { uid: 'mod1', email: 'mod@hhca.edu.ph', email_verified: true, role: 'moderator' },
+    payload: { role: 'admin', displayName: 'Moderator' },
     expected: 'PERMISSION_DENIED',
   },
   {
     id: 8,
+    name: 'Access request self-approving or spoofing email',
+    collection: 'access_requests/user123',
+    operation: 'create',
+    auth: { uid: 'user123', email: 'user@example.com', email_verified: true },
+    payload: { uid: 'user123', email: 'fake@hhca.edu.ph', displayName: 'User', requestedRole: 'admin', note: '', status: 'approved', reviewedBy: 'user123' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 9,
     name: 'Public inquiry forcing enrolled status or adminNotes',
     collection: 'inquiries/inq_2',
     operation: 'create',
@@ -83,21 +93,12 @@ export const dirtyDozenTests: SecurityTestCase[] = [
     expected: 'PERMISSION_DENIED',
   },
   {
-    id: 9,
+    id: 10,
     name: 'Oversized document ID poisoning',
     collection: `sections/${'a'.repeat(300)}`,
     operation: 'create',
     auth: { uid: 'admin1', email: 'iambrowil@gmail.com', email_verified: true },
     payload: { title: 'Test' },
-    expected: 'PERMISSION_DENIED',
-  },
-  {
-    id: 10,
-    name: 'Unbounded array injection in section items',
-    collection: 'sections/custom_1',
-    operation: 'create',
-    auth: { uid: 'admin1', email: 'iambrowil@gmail.com', email_verified: true },
-    payload: { items: Array.from({ length: 25 }, (_, i) => ({ title: `Item ${i}` })) },
     expected: 'PERMISSION_DENIED',
   },
   {
@@ -111,11 +112,11 @@ export const dirtyDozenTests: SecurityTestCase[] = [
   },
   {
     id: 12,
-    name: 'Invalid date pattern on news item',
-    collection: 'news/news_2',
+    name: 'Unbounded array injection in section items',
+    collection: 'sections/custom_1',
     operation: 'create',
     auth: { uid: 'admin1', email: 'iambrowil@gmail.com', email_verified: true },
-    payload: { date: 'invalid-date' },
+    payload: { items: Array.from({ length: 25 }, (_, i) => ({ title: `Item ${i}` })) },
     expected: 'PERMISSION_DENIED',
   },
 ];

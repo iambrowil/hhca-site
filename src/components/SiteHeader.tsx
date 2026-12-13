@@ -1,4 +1,4 @@
-import { Menu, ShieldCheck, X } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
 import { motion, useScroll, useSpring } from 'motion/react';
 import { useEffect, useState } from 'react';
 import type { SiteConfig } from '../types/cms';
@@ -6,8 +6,6 @@ import { safeUrl, withBase } from '../utils/media';
 
 interface SiteHeaderProps {
   siteConfig: SiteConfig;
-  isAdmin: boolean;
-  onOpenAdmin: () => void;
 }
 
 const NAV_LINKS = [
@@ -18,7 +16,7 @@ const NAV_LINKS = [
   { href: '#news', label: 'News' },
 ];
 
-export function SiteHeader({ siteConfig, isAdmin, onOpenAdmin }: SiteHeaderProps) {
+export function SiteHeader({ siteConfig }: SiteHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [activeId, setActiveId] = useState('home');
@@ -71,24 +69,14 @@ export function SiteHeader({ siteConfig, isAdmin, onOpenAdmin }: SiteHeaderProps
       <div className="bg-[#65071d] text-[#f0dbe1] text-xs">
         <div className="max-w-6xl mx-auto px-6 py-2 flex items-center justify-between gap-4">
           <span className="truncate">{siteConfig.address}</span>
-          <div className="flex items-center gap-5 shrink-0">
-            <a
-              href={fbUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hover:text-white transition-colors whitespace-nowrap"
-            >
-              Facebook ↗
-            </a>
-            <button
-              type="button"
-              onClick={onOpenAdmin}
-              className="inline-flex items-center gap-1.5 hover:text-white transition-colors cursor-pointer whitespace-nowrap font-medium"
-            >
-              <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{isAdmin ? 'Admin Console' : 'Admin'}</span>
-            </button>
-          </div>
+          <a
+            href={fbUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover:text-white transition-colors whitespace-nowrap shrink-0"
+          >
+            Facebook ↗
+          </a>
         </div>
       </div>
 

@@ -32,11 +32,30 @@ service cloud.firestore {
       return isVerifiedUser() && request.auth.token.email == 'iambrowil@gmail.com';
     }
 
+    function adminDocExists(uid) {
+      return exists(/databases/$(database)/documents/admins/$(uid));
+    }
+
+    function adminRole(uid) {
+      return get(/databases/$(database)/documents/admins/$(uid)).data.role;
+    }
+
     function isAdmin() {
       return isBootstrappedAdmin() || (
         isVerifiedUser() &&
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        adminDocExists(request.auth.uid) &&
+        adminRole(request.auth.uid) == 'admin'
       );
+    }
+
+    function isModerator() {
+      return isVerifiedUser() &&
+        adminDocExists(request.auth.uid) &&
+        adminRole(request.auth.uid) == 'moderator';
+    }
+
+    function isStaff() {
+      return isAdmin() || isModerator();
     }
 
     function isValidStr(val, minLen, maxLen) {
@@ -57,6 +76,7 @@ service cloud.firestore {
           'heroSecondaryCtaTarget', 'heroImageUrl', 'announcementKicker',
           'announcementTitle', 'announcementBody', 'announcementCtaLabel',
           'announcementCtaUrl', 'studentLifeImageUrl', 'studentLifeCaption',
+          'gaMeasurementId', 'cloudinaryCloudName', 'cloudinaryUploadPreset',
           'updatedAt', 'updatedBy'
         ]) &&
         data.keys().hasOnly([
@@ -67,6 +87,7 @@ service cloud.firestore {
           'heroSecondaryCtaTarget', 'heroImageUrl', 'announcementKicker',
           'announcementTitle', 'announcementBody', 'announcementCtaLabel',
           'announcementCtaUrl', 'studentLifeImageUrl', 'studentLifeCaption',
+          'gaMeasurementId', 'cloudinaryCloudName', 'cloudinaryUploadPreset',
           'updatedAt', 'updatedBy'
         ]) &&
         isValidStr(data.schoolName, 1, 120) &&
@@ -95,6 +116,12 @@ service cloud.firestore {
         isValidStr(data.announcementCtaUrl, 1, 300) &&
         isValidStr(data.studentLifeImageUrl, 0, 500) &&
         isValidStr(data.studentLifeCaption, 0, 200) &&
+        isValidStr(data.gaMeasurementId, 0, 32) &&
+        data.gaMeasurementId.matches('^(|G-[A-Z0-9]{6,20})$') &&
+        isValidStr(data.cloudinaryCloudName, 0, 80) &&
+        data.cloudinaryCloudName.matches('^(|[a-zA-Z0-9_\\-]+)$') &&
+        isValidStr(data.cloudinaryUploadPreset, 0, 80) &&
+        data.cloudinaryUploadPreset.matches('^(|[a-zA-Z0-9_\\-]+)$') &&
         data.updatedAt == request.time &&
         data.updatedBy == request.auth.uid;
     }
@@ -212,9 +239,29 @@ service cloud.firestore {
         data.keys().hasOnly(['email', 'displayName', 'role', 'addedBy', 'createdAt']) &&
         isValidStr(data.email, 3, 160) &&
         isValidStr(data.displayName, 1, 120) &&
-        data.role == 'admin' &&
+        data.role in ['admin', 'moderator'] &&
         isValidStr(data.addedBy, 1, 128) &&
         data.createdAt is timestamp;
+    }
+
+    function isValidAccessRequest(data) {
+      return data.keys().hasAll([
+          'uid', 'email', 'displayName', 'requestedRole', 'note',
+          'status', 'reviewedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'requestedRole', 'note',
+          'status', 'reviewedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidStr(data.uid, 1, 128) &&
+        isValidStr(data.email, 3, 160) &&
+        isValidStr(data.displayName, 1, 120) &&
+        data.requestedRole in ['admin', 'moderator'] &&
+        isValidStr(data.note, 0, 300) &&
+        data.status in ['pending', 'approved', 'declined'] &&
+        isValidStr(data.reviewedBy, 0, 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt == request.time;
     }
 
     // ---------- Connection Check ----------
@@ -222,7 +269,7 @@ service cloud.firestore {
       allow get: if docId == 'connection';
     }
 
-    // ---------- Public CMS Collections (Public Read, Admin Write) ----------
+    // ---------- Public CMS Collections ----------
     match /site_config/{configId} {
       allow get: if isValidId(configId) && configId == 'main';
       allow list: if false;
@@ -236,6 +283,7 @@ service cloud.firestore {
           'heroSecondaryCtaTarget', 'heroImageUrl', 'announcementKicker',
           'announcementTitle', 'announcementBody', 'announcementCtaLabel',
           'announcementCtaUrl', 'studentLifeImageUrl', 'studentLifeCaption',
+          'gaMeasurementId', 'cloudinaryCloudName', 'cloudinaryUploadPreset',
           'updatedAt', 'updatedBy'
         ]);
       allow delete: if false;
@@ -259,33 +307,33 @@ service cloud.firestore {
 
     match /gallery/{itemId} {
       allow get: if isValidId(itemId);
-      allow list: if resource.data.date >= '1900-01-01' || isAdmin();
-      allow create: if isValidId(itemId) && isAdmin() && isValidGalleryItem(incoming()) &&
+      allow list: if resource.data.date >= '1900-01-01' || isStaff();
+      allow create: if isValidId(itemId) && isStaff() && isValidGalleryItem(incoming()) &&
         incoming().createdAt == request.time;
-      allow update: if isValidId(itemId) && isAdmin() && isValidGalleryItem(incoming()) &&
+      allow update: if isValidId(itemId) && isStaff() && isValidGalleryItem(incoming()) &&
         incoming().createdAt == existing().createdAt &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'date', 'category', 'caption', 'alt', 'imageUrl', 'videoUrl',
           'featured', 'updatedAt', 'updatedBy'
         ]);
-      allow delete: if isValidId(itemId) && isAdmin();
+      allow delete: if isValidId(itemId) && isStaff();
     }
 
     match /news/{itemId} {
       allow get: if isValidId(itemId);
-      allow list: if resource.data.date >= '1900-01-01' || isAdmin();
-      allow create: if isValidId(itemId) && isAdmin() && isValidNewsItem(incoming()) &&
+      allow list: if resource.data.date >= '1900-01-01' || isStaff();
+      allow create: if isValidId(itemId) && isStaff() && isValidNewsItem(incoming()) &&
         incoming().createdAt == request.time;
-      allow update: if isValidId(itemId) && isAdmin() && isValidNewsItem(incoming()) &&
+      allow update: if isValidId(itemId) && isStaff() && isValidNewsItem(incoming()) &&
         incoming().createdAt == existing().createdAt &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'date', 'category', 'title', 'caption', 'alt', 'imageUrl',
           'facebookUrl', 'videoUrl', 'pinned', 'updatedAt', 'updatedBy'
         ]);
-      allow delete: if isValidId(itemId) && isAdmin();
+      allow delete: if isValidId(itemId) && isStaff();
     }
 
-    // ---------- PII-Isolated Inquiries (Public Create, Admin Read/Manage) ----------
+    // ---------- PII-Isolated Inquiries (Admin Only Read/Manage) ----------
     match /inquiries/{inquiryId} {
       allow get: if isValidId(inquiryId) && isAdmin();
       allow list: if isAdmin() && resource.data.status in ['new', 'contacted', 'enrolled', 'archived'];
@@ -299,15 +347,57 @@ service cloud.firestore {
       allow delete: if isValidId(inquiryId) && isAdmin();
     }
 
-    // ---------- Authorized Admin Registry ----------
+    // ---------- Authorized Admin & Moderator Registry ----------
     match /admins/{adminId} {
-      allow get: if isValidId(adminId) && isAdmin();
-      allow list: if isAdmin() && resource.data.role == 'admin';
+      allow get: if isValidId(adminId) && (isAdmin() || (isVerifiedUser() && request.auth.uid == adminId));
+      allow list: if isAdmin() && resource.data.role in ['admin', 'moderator'];
       allow create: if isValidId(adminId) && isAdmin() && isValidAdminUser(incoming()) &&
         incoming().addedBy == request.auth.uid &&
         incoming().createdAt == request.time;
-      allow update: if false;
-      allow delete: if isValidId(adminId) && isAdmin();
+      allow update: if isValidId(adminId) && isValidAdminUser(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().addedBy == existing().addedBy &&
+        incoming().email == existing().email &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role'])) ||
+          (isVerifiedUser() && request.auth.uid == adminId && incoming().diff(existing()).affectedKeys().hasOnly(['displayName']))
+        );
+      allow delete: if isValidId(adminId) && isAdmin() && adminId != request.auth.uid;
+    }
+
+    // ---------- Staff Registration & Approval Queue ----------
+    match /access_requests/{requestId} {
+      allow get: if isValidId(requestId) && (isAdmin() || (isSignedIn() && request.auth.uid == requestId));
+      allow list: if isAdmin() && resource.data.status in ['pending', 'approved', 'declined'];
+      allow create: if isValidId(requestId) && isSignedIn() && request.auth.uid == requestId &&
+        isValidAccessRequest(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        request.auth.token.email is string &&
+        incoming().email == request.auth.token.email &&
+        incoming().status == 'pending' &&
+        incoming().reviewedBy == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(requestId) && isValidAccessRequest(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        (
+          (
+            isAdmin() &&
+            incoming().reviewedBy == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'requestedRole', 'reviewedBy', 'updatedAt'])
+          ) ||
+          (
+            isSignedIn() &&
+            request.auth.uid == requestId &&
+            existing().status == 'declined' &&
+            incoming().status == 'pending' &&
+            incoming().reviewedBy == '' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'requestedRole', 'note', 'status', 'reviewedBy', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(requestId) && (isAdmin() || (isSignedIn() && request.auth.uid == requestId));
     }
   }
 }

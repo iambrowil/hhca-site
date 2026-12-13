@@ -25,6 +25,9 @@ export interface SiteConfig {
   announcementCtaUrl: string;
   studentLifeImageUrl: string;
   studentLifeCaption: string;
+  gaMeasurementId: string;
+  cloudinaryCloudName: string;
+  cloudinaryUploadPreset: string;
 }
 
 export type SectionLayoutType =
@@ -110,10 +113,28 @@ export interface InquiryItem {
   createdAt?: unknown;
 }
 
+export type StaffRole = 'admin' | 'moderator';
+
 export interface AdminUserRecord {
   id: string;
   email: string;
   displayName: string;
-  role: 'admin';
+  role: StaffRole;
   addedBy: string;
+  createdAt?: unknown;
+}
+
+export type AccessRequestStatus = 'pending' | 'approved' | 'declined';
+
+export interface AccessRequestRecord {
+  id: string;
+  uid: string;
+  email: string;
+  displayName: string;
+  requestedRole: StaffRole;
+  note: string;
+  status: AccessRequestStatus;
+  reviewedBy: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
 }

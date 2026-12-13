@@ -10,8 +10,15 @@ import { SiteFooter } from './components/SiteFooter';
 import { SiteHeader } from './components/SiteHeader';
 import { CmsProvider, useCms } from './context/CmsContext';
 
+declare global {
+  interface Window {
+    dataLayer?: unknown[];
+    gtag?: (...args: unknown[]) => void;
+  }
+}
+
 function HhcaWebsiteApp() {
-  const { isAdmin, siteConfig, sections, gallery, news } = useCms();
+  const { isStaff, siteConfig, sections, gallery, news } = useCms();
   const [adminView, setAdminView] = useState<boolean>(() => {
     return window.location.hash === '#/admin' || window.location.pathname === '/admin';
   });
@@ -30,6 +37,28 @@ function HhcaWebsiteApp() {
     };
   }, []);
 
+  // Load Google Analytics 4 only when a strictly valid Measurement ID is configured
+  useEffect(() => {
+    const id = (siteConfig.gaMeasurementId || '').trim();
+    if (!/^G-[A-Z0-9]{6,20}$/.test(id)) return;
+
+    const scriptId = `ga4-script-${id}`;
+    if (!document.getElementById(scriptId)) {
+      const script = document.createElement('script');
+      script.id = scriptId;
+      script.async = true;
+      script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`;
+      document.head.appendChild(script);
+    }
+
+    window.dataLayer = window.dataLayer || [];
+    window.gtag = function gtag(...args: unknown[]) {
+      window.dataLayer?.push(args);
+    };
+    window.gtag('js', new Date());
+    window.gtag('config', id, { anonymize_ip: true });
+  }, [siteConfig.gaMeasurementId]);
+
   const openAdmin = () => {
     window.location.hash = '#/admin';
     setAdminView(true);
@@ -38,7 +67,8 @@ function HhcaWebsiteApp() {
 
   const exitAdmin = () => {
     if (window.location.pathname === '/admin') {
-      window.history.pushState({}, '', '/');
+      const base = import.meta.env.BASE_URL || '/';
+      window.history.pushState({}, '', base);
     }
     window.location.hash = '';
     setAdminView(false);
@@ -55,7 +85,7 @@ function HhcaWebsiteApp() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#fffdfc]">
-      <SiteHeader siteConfig={siteConfig} isAdmin={isAdmin} onOpenAdmin={openAdmin} />
+      <SiteHeader siteConfig={siteConfig} />
 
       <main id="main" className="flex-1">
         <HeroSection siteConfig={siteConfig} />
@@ -93,7 +123,7 @@ function HhcaWebsiteApp() {
         )}
       </main>
 
-      <SiteFooter siteConfig={siteConfig} onOpenAdmin={openAdmin} />
+      <SiteFooter siteConfig={siteConfig} isStaff={isStaff} onOpenAdmin={openAdmin} />
     </div>
   );
 }

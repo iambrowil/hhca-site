@@ -1,13 +1,13 @@
-import { ShieldCheck } from 'lucide-react';
 import type { SiteConfig } from '../types/cms';
 import { safeUrl, withBase } from '../utils/media';
 
 interface SiteFooterProps {
   siteConfig: SiteConfig;
-  onOpenAdmin: () => void;
+  isStaff?: boolean;
+  onOpenAdmin?: () => void;
 }
 
-export function SiteFooter({ siteConfig, onOpenAdmin }: SiteFooterProps) {
+export function SiteFooter({ siteConfig, isStaff = false, onOpenAdmin }: SiteFooterProps) {
   const logoSrc = withBase(safeUrl(siteConfig.logoUrl) || '/assets/hhca-logo.webp');
   const fbUrl = safeUrl(siteConfig.facebookUrl) || 'https://www.facebook.com/hhca.sc';
   const year = new Date().getFullYear();
@@ -57,14 +57,15 @@ export function SiteFooter({ siteConfig, onOpenAdmin }: SiteFooterProps) {
             >
               Facebook ↗
             </a>
-            <button
-              type="button"
-              onClick={onOpenAdmin}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-white/30 text-white hover:bg-white hover:text-[#65071d] transition-colors cursor-pointer"
-            >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Admin Console</span>
-            </button>
+            {isStaff && onOpenAdmin && (
+              <button
+                type="button"
+                onClick={onOpenAdmin}
+                className="text-white/90 hover:text-white underline underline-offset-4 cursor-pointer"
+              >
+                Staff Dashboard
+              </button>
+            )}
           </div>
         </div>
 
