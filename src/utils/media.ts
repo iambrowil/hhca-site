@@ -3,7 +3,7 @@ export function safeUrl(value: string | undefined | null): string | null {
   const trimmed = value.trim();
   if (!trimmed) return null;
   if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
-    return trimmed;
+    return `${import.meta.env.BASE_URL}${trimmed.slice(1)}`;
   }
   if (trimmed.startsWith('#')) {
     return trimmed;
