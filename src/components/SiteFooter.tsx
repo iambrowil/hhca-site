@@ -1,6 +1,6 @@
 import { ShieldCheck } from 'lucide-react';
 import type { SiteConfig } from '../types/cms';
-import { safeUrl } from '../utils/media';
+import { safeUrl, withBase } from '../utils/media';
 
 interface SiteFooterProps {
   siteConfig: SiteConfig;
@@ -8,7 +8,7 @@ interface SiteFooterProps {
 }
 
 export function SiteFooter({ siteConfig, onOpenAdmin }: SiteFooterProps) {
-  const logoSrc = safeUrl(siteConfig.logoUrl) || '/assets/hhca-logo.webp';
+  const logoSrc = withBase(safeUrl(siteConfig.logoUrl) || '/assets/hhca-logo.webp');
   const fbUrl = safeUrl(siteConfig.facebookUrl) || 'https://www.facebook.com/hhca.sc';
   const year = new Date().getFullYear();
 

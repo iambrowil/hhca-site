@@ -2,7 +2,7 @@ import { Image as ImageIcon, Loader2, Upload } from 'lucide-react';
 import { useRef, useState, type ChangeEvent } from 'react';
 import { BUNDLED_CAMPUS_IMAGES } from '../../data/defaultContent';
 import { auth } from '../../firebase';
-import { uploadImageFile } from '../../utils/media';
+import { uploadImageFile, withBase } from '../../utils/media';
 import { ResilientImage } from '../ResilientImage';
 
 interface ImagePickerFieldProps {
@@ -125,7 +125,7 @@ export function ImagePickerField({
             >
               <div className="aspect-[4/3] overflow-hidden bg-[#f6f0ed]">
                 <img
-                  src={img.url}
+                  src={withBase(img.url)}
                   alt={img.label}
                   className="w-full h-full object-cover"
                 />

@@ -1,7 +1,7 @@
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import { motion } from 'motion/react';
 import type { SiteConfig } from '../types/cms';
-import { safeUrl } from '../utils/media';
+import { safeUrl, withBase } from '../utils/media';
 
 interface HeroSectionProps {
   siteConfig: SiteConfig;
@@ -15,7 +15,7 @@ const QUICK_JUMP = [
 ];
 
 export function HeroSection({ siteConfig }: HeroSectionProps) {
-  const heroBg = safeUrl(siteConfig.heroImageUrl) || '/assets/hero-lobby.webp';
+  const heroBg = withBase(safeUrl(siteConfig.heroImageUrl) || '/assets/hero-lobby.webp');
   const primaryHref = safeUrl(siteConfig.heroPrimaryCtaTarget) || '#about';
   const secondaryHref = safeUrl(siteConfig.heroSecondaryCtaTarget) || '#admissions';
 

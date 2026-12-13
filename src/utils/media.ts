@@ -1,3 +1,17 @@
+export function withBase(value: string): string {
+  if (!value) return value;
+  if (/^(https?:|data:|blob:)/i.test(value) || value.startsWith('#')) {
+    return value;
+  }
+  const base = import.meta.env.BASE_URL || '/';
+  const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+  const cleanPath = value.startsWith('/') ? value.slice(1) : value;
+  if (normalizedBase !== '/' && `/${cleanPath}`.startsWith(normalizedBase)) {
+    return `/${cleanPath}`;
+  }
+  return `${normalizedBase}${cleanPath}`;
+}
+
 export function safeUrl(value: string | undefined | null): string | null {
   if (!value || typeof value !== 'string') return null;
   const trimmed = value.trim();

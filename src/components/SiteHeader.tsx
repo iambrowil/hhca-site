@@ -2,7 +2,7 @@ import { Menu, ShieldCheck, X } from 'lucide-react';
 import { motion, useScroll, useSpring } from 'motion/react';
 import { useEffect, useState } from 'react';
 import type { SiteConfig } from '../types/cms';
-import { safeUrl } from '../utils/media';
+import { safeUrl, withBase } from '../utils/media';
 
 interface SiteHeaderProps {
   siteConfig: SiteConfig;
@@ -56,7 +56,7 @@ export function SiteHeader({ siteConfig, isAdmin, onOpenAdmin }: SiteHeaderProps
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const logoSrc = safeUrl(siteConfig.logoUrl) || '/assets/hhca-logo.webp';
+  const logoSrc = withBase(safeUrl(siteConfig.logoUrl) || '/assets/hhca-logo.webp');
   const fbUrl = safeUrl(siteConfig.facebookUrl) || 'https://www.facebook.com/hhca.sc';
 
   return (

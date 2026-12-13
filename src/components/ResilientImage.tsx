@@ -1,6 +1,6 @@
 import { ImageOff } from 'lucide-react';
 import { useState } from 'react';
-import { safeUrl } from '../utils/media';
+import { safeUrl, withBase } from '../utils/media';
 
 interface ResilientImageProps {
   src?: string | null;
@@ -33,7 +33,7 @@ export function ResilientImage({
 
   return (
     <img
-      src={validSrc}
+      src={withBase(validSrc)}
       alt={alt}
       referrerPolicy="no-referrer"
       loading={priority ? 'eager' : 'lazy'}
