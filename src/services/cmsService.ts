@@ -88,7 +88,12 @@ export async function fetchPublicCmsData(includeHiddenSections = false): Promise
 
   let gallery: GalleryItem[] = [];
   try {
-    const galQuery = query(collection(db, 'gallery'), orderBy('date', 'desc'), limit(60));
+    const galQuery = query(
+      collection(db, 'gallery'),
+      where('date', '>=', '1900-01-01'),
+      orderBy('date', 'desc'),
+      limit(60)
+    );
     const galSnap = await getDocs(galQuery);
     gallery = galSnap.docs.map((docSnap) => ({
       id: docSnap.id,
@@ -100,7 +105,12 @@ export async function fetchPublicCmsData(includeHiddenSections = false): Promise
 
   let news: NewsItem[] = [];
   try {
-    const newsQuery = query(collection(db, 'news'), orderBy('date', 'desc'), limit(60));
+    const newsQuery = query(
+      collection(db, 'news'),
+      where('date', '>=', '1900-01-01'),
+      orderBy('date', 'desc'),
+      limit(60)
+    );
     const newsSnap = await getDocs(newsQuery);
     news = newsSnap.docs.map((docSnap) => ({
       id: docSnap.id,
@@ -388,14 +398,19 @@ export async function fetchInquiries(): Promise<InquiryItem[]> {
     const q = query(
       collection(db, 'inquiries'),
       where('status', 'in', ['new', 'contacted', 'enrolled', 'archived']),
-      orderBy('createdAt', 'desc'),
       limit(100)
     );
     const snap = await getDocs(q);
-    return snap.docs.map((docSnap) => ({
-      id: docSnap.id,
-      ...(docSnap.data() as Omit<InquiryItem, 'id'>),
-    }));
+    return snap.docs
+      .map((docSnap) => ({
+        id: docSnap.id,
+        ...(docSnap.data() as Omit<InquiryItem, 'id'>),
+      }))
+      .sort((a, b) => {
+        const ta = (a.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
+        const tb = (b.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
+        return tb - ta;
+      });
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, 'inquiries');
   }

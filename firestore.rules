@@ -259,7 +259,7 @@ service cloud.firestore {
 
     match /gallery/{itemId} {
       allow get: if isValidId(itemId);
-      allow list: if resource.data.date is string;
+      allow list: if resource.data.date >= '1900-01-01' || isAdmin();
       allow create: if isValidId(itemId) && isAdmin() && isValidGalleryItem(incoming()) &&
         incoming().createdAt == request.time;
       allow update: if isValidId(itemId) && isAdmin() && isValidGalleryItem(incoming()) &&
@@ -273,7 +273,7 @@ service cloud.firestore {
 
     match /news/{itemId} {
       allow get: if isValidId(itemId);
-      allow list: if resource.data.date is string;
+      allow list: if resource.data.date >= '1900-01-01' || isAdmin();
       allow create: if isValidId(itemId) && isAdmin() && isValidNewsItem(incoming()) &&
         incoming().createdAt == request.time;
       allow update: if isValidId(itemId) && isAdmin() && isValidNewsItem(incoming()) &&
