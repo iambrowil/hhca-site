@@ -1,7 +1,6 @@
 import { ArrowLeft, CheckCircle2, Clock, Mail, Moon, RefreshCw, Sun, XCircle } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useCms } from '../../context/CmsContext';
-import type { StaffRole } from '../../types/cms';
 
 interface AdminAuthGateProps {
   darkMode: boolean;
@@ -27,8 +26,6 @@ export function AdminAuthGate({ darkMode, onToggleDark, onExitAdmin }: AdminAuth
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
-  const [requestedRole, setRequestedRole] = useState<StaffRole>('moderator');
-  const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -61,8 +58,8 @@ export function AdminAuthGate({ darkMode, onToggleDark, onExitAdmin }: AdminAuth
         displayName,
         email,
         password,
-        requestedRole,
-        note,
+        requestedRole: 'moderator',
+        note: '',
       });
       setInfo('Account created and verification email sent. Please check your inbox.');
     } catch (err) {
@@ -108,8 +105,8 @@ export function AdminAuthGate({ darkMode, onToggleDark, onExitAdmin }: AdminAuth
     try {
       await submitStaffRequest({
         displayName: displayName || user?.displayName || user?.email || 'Staff Member',
-        requestedRole,
-        note,
+        requestedRole: 'moderator',
+        note: '',
       });
       setInfo('Access request submitted for administrator review.');
     } catch (err) {
@@ -336,31 +333,6 @@ export function AdminAuthGate({ darkMode, onToggleDark, onExitAdmin }: AdminAuth
                       className="w-full px-3 py-2 text-sm border border-[#e9e0dd] dark:border-neutral-700 bg-white dark:bg-neutral-950 text-[#201d1e] dark:text-neutral-100"
                     />
                   </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#4d4547] dark:text-neutral-300 mb-1">
-                      Requested Role
-                    </label>
-                    <select
-                      value={requestedRole}
-                      onChange={(e) => setRequestedRole(e.target.value as StaffRole)}
-                      className="w-full px-3 py-2 text-sm border border-[#e9e0dd] dark:border-neutral-700 bg-white dark:bg-neutral-950 text-[#201d1e] dark:text-neutral-100"
-                    >
-                      <option value="moderator">Moderator (News & Photo Gallery)</option>
-                      <option value="admin">Administrator (Full Site & Inquiries)</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#4d4547] dark:text-neutral-300 mb-1">
-                      Department / Position
-                    </label>
-                    <input
-                      type="text"
-                      value={note}
-                      onChange={(e) => setNote(e.target.value)}
-                      placeholder="e.g. Registrar, Student Council Adviser"
-                      className="w-full px-3 py-2 text-sm border border-[#e9e0dd] dark:border-neutral-700 bg-white dark:bg-neutral-950 text-[#201d1e] dark:text-neutral-100"
-                    />
-                  </div>
                   <button
                     type="submit"
                     disabled={busy}
@@ -493,8 +465,8 @@ export function AdminAuthGate({ darkMode, onToggleDark, onExitAdmin }: AdminAuth
                   <p className="text-sm text-[#6f6869] dark:text-neutral-400 leading-relaxed">
                     Signed in as <strong className="text-[#201d1e] dark:text-neutral-100">{user.email}</strong>.
                     {accessRequest?.status === 'declined'
-                      ? ' Your previous request was declined. You can update your details and submit a new request.'
-                      : ' Submit your name and desired role below so an administrator can approve your dashboard access.'}
+                      ? ' Your previous request was declined. You can update your name and submit a new request.'
+                      : ' Submit your name below so an administrator can approve your dashboard access.'}
                   </p>
                   <form onSubmit={handlePostSignInRequest} className="space-y-3.5">
                     <div>
@@ -507,31 +479,6 @@ export function AdminAuthGate({ darkMode, onToggleDark, onExitAdmin }: AdminAuth
                         value={displayName || user.displayName || ''}
                         onChange={(e) => setDisplayName(e.target.value)}
                         placeholder="Full Name"
-                        className="w-full px-3 py-2 text-sm border border-[#e9e0dd] dark:border-neutral-700 bg-white dark:bg-neutral-950"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-[#4d4547] dark:text-neutral-300 mb-1">
-                        Requested Role
-                      </label>
-                      <select
-                        value={requestedRole}
-                        onChange={(e) => setRequestedRole(e.target.value as StaffRole)}
-                        className="w-full px-3 py-2 text-sm border border-[#e9e0dd] dark:border-neutral-700 bg-white dark:bg-neutral-950"
-                      >
-                        <option value="moderator">Moderator (News & Photo Gallery)</option>
-                        <option value="admin">Administrator (Full Site & Inquiries)</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-[#4d4547] dark:text-neutral-300 mb-1">
-                        Department / Note
-                      </label>
-                      <input
-                        type="text"
-                        value={note}
-                        onChange={(e) => setNote(e.target.value)}
-                        placeholder="e.g. Faculty, Registrar, Media Team"
                         className="w-full px-3 py-2 text-sm border border-[#e9e0dd] dark:border-neutral-700 bg-white dark:bg-neutral-950"
                       />
                     </div>
@@ -555,17 +502,12 @@ export function AdminAuthGate({ darkMode, onToggleDark, onExitAdmin }: AdminAuth
                     <strong className="text-[#201d1e] dark:text-neutral-100">
                       {accessRequest.displayName}
                     </strong>{' '}
-                    ({accessRequest.requestedRole}) has been received and is waiting for an
-                    administrator to approve it.
+                    has been received and is waiting for an administrator to approve it.
                   </p>
                   <div className="p-3.5 border border-[#e9e0dd] dark:border-neutral-800 bg-[#f6f0ed]/60 dark:bg-neutral-800/50 text-xs space-y-1">
                     <div className="flex justify-between">
                       <span className="text-[#6f6869] dark:text-neutral-400">Account</span>
                       <span className="font-mono">{accessRequest.email}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-[#6f6869] dark:text-neutral-400">Requested Role</span>
-                      <span className="font-semibold capitalize">{accessRequest.requestedRole}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-[#6f6869] dark:text-neutral-400">Status</span>

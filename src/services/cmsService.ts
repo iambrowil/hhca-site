@@ -10,6 +10,7 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  Timestamp,
   updateDoc,
   where,
   writeBatch,
@@ -23,6 +24,8 @@ import {
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import type {
   AccessRequestRecord,
+  ActivityLogCategory,
+  ActivityLogRecord,
   AdminUserRecord,
   AnalyticsSectionKey,
   GalleryItem,
@@ -729,5 +732,87 @@ export async function fetchSiteAnalyticsDays(): Promise<SiteAnalyticsDay[]> {
       .sort((a, b) => a.date.localeCompare(b.date));
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, 'site_analytics');
+  }
+}
+
+const LOG_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+export async function recordActivityLog(input: {
+  actorName: string;
+  actorRole: StaffRole;
+  category: ActivityLogCategory;
+  action: string;
+  target?: string;
+}): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) return;
+  const logId = `log_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+  try {
+    await setDoc(doc(db, 'activity_logs', logId), {
+      actorUid: uid,
+      actorName: clampStr(input.actorName, 120, 'Staff Member'),
+      actorRole: input.actorRole,
+      category: input.category,
+      action: clampStr(input.action, 80, 'Updated content'),
+      target: clampStr(input.target ?? '', 160),
+      expiresAt: Timestamp.fromMillis(Date.now() + LOG_TTL_MS),
+      createdAt: serverTimestamp(),
+    });
+  } catch (err) {
+    console.warn('Activity log skipped:', err);
+  }
+}
+
+export async function fetchAndPruneActivityLogs(): Promise<{
+  logs: ActivityLogRecord[];
+  prunedCount: number;
+}> {
+  try {
+    const q = query(
+      collection(db, 'activity_logs'),
+      where('category', 'in', ['settings', 'content', 'gallery', 'news', 'inquiries', 'team']),
+      limit(100)
+    );
+    const snap = await getDocs(q);
+    const nowMs = Date.now();
+    const active: ActivityLogRecord[] = [];
+    const expiredIds: string[] = [];
+
+    for (const docSnap of snap.docs) {
+      const data = docSnap.data() as Omit<ActivityLogRecord, 'id'>;
+      const expSec = (data.expiresAt as { seconds?: number } | undefined)?.seconds;
+      const createdSec = (data.createdAt as { seconds?: number } | undefined)?.seconds;
+      const expMs =
+        typeof expSec === 'number'
+          ? expSec * 1000
+          : typeof createdSec === 'number'
+            ? createdSec * 1000 + LOG_TTL_MS
+            : nowMs + LOG_TTL_MS;
+
+      if (expMs <= nowMs) {
+        expiredIds.push(docSnap.id);
+      } else {
+        active.push({ id: docSnap.id, ...data });
+      }
+    }
+
+    if (expiredIds.length > 0) {
+      const batch = writeBatch(db);
+      for (const id of expiredIds.slice(0, 50)) {
+        batch.delete(doc(db, 'activity_logs', id));
+      }
+      await batch.commit();
+    }
+
+    active.sort((a, b) => {
+      const ta = (a.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
+      const tb = (b.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
+      return tb - ta;
+    });
+
+    return { logs: active, prunedCount: expiredIds.length };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'activity_logs');
   }
 }

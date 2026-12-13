@@ -138,4 +138,12 @@ export const dirtyDozenTests: SecurityTestCase[] = [
     },
     expected: 'PERMISSION_DENIED',
   },
+  {
+    id: 14,
+    name: 'Moderator trying to spoof actorUid or delete activity_logs',
+    collection: 'activity_logs/log_1',
+    operation: 'delete',
+    auth: { uid: 'mod1', email: 'mod@hhca.edu.ph', email_verified: true, role: 'moderator' },
+    expected: 'PERMISSION_DENIED',
+  },
 ];

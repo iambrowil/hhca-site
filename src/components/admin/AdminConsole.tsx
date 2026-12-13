@@ -9,6 +9,7 @@ import {
   Eye,
   EyeOff,
   FileText,
+  History,
   Image as ImageIcon,
   Inbox,
   LayoutList,
@@ -32,9 +33,11 @@ import {
   addAdminUser,
   fetchAccessRequests,
   fetchAdminUsers,
+  fetchAndPruneActivityLogs,
   fetchInquiries,
   fetchSiteAnalyticsDays,
   initializeDefaultCmsInFirestore,
+  recordActivityLog,
   removeAdminUser,
   removeGalleryItem,
   removeInquiry,
@@ -50,6 +53,8 @@ import {
 } from '../../services/cmsService';
 import type {
   AccessRequestRecord,
+  ActivityLogCategory,
+  ActivityLogRecord,
   AdminUserRecord,
   GalleryItem,
   InquiryItem,
@@ -63,6 +68,7 @@ import type {
   StaffRole,
 } from '../../types/cms';
 import { ResilientImage } from '../ResilientImage';
+import { AdminActivityLogPanel } from './AdminActivityLogPanel';
 import { AdminAnalyticsPanel } from './AdminAnalyticsPanel';
 import { AdminAuthGate } from './AdminAuthGate';
 import { AdminProfilePanel } from './AdminProfilePanel';
@@ -76,6 +82,7 @@ type AdminTab =
   | 'gallery'
   | 'news'
   | 'admins'
+  | 'history'
   | 'profile';
 
 interface AdminConsoleProps {
@@ -133,9 +140,11 @@ export function AdminConsole({ onExitAdmin }: AdminConsoleProps) {
     setConfigDraft(siteConfig);
   }, [siteConfig]);
 
-  // Admin-only collections: Inquiries, Traffic Analytics, Team Roster & Access Requests
+  // Admin-only collections: Inquiries, Traffic Analytics, Team Roster, Access Requests & 30d Activity Logs
   const [inquiries, setInquiries] = useState<InquiryItem[]>([]);
   const [trafficDays, setTrafficDays] = useState<SiteAnalyticsDay[]>([]);
+  const [activityLogs, setActivityLogs] = useState<ActivityLogRecord[]>([]);
+  const [prunedLogsCount, setPrunedLogsCount] = useState(0);
   const [inquiryFilter, setInquiryFilter] = useState<'all' | InquiryStatus>('all');
   const [adminUsers, setAdminUsers] = useState<AdminUserRecord[]>([]);
   const [accessRequests, setAccessRequests] = useState<AccessRequestRecord[]>([]);
@@ -172,7 +181,7 @@ export function AdminConsole({ onExitAdmin }: AdminConsoleProps) {
 
   // Ensure moderators cannot stay on admin-only tabs
   useEffect(() => {
-    if (!isAdmin && ['analytics', 'identity', 'sections', 'admins'].includes(activeTab)) {
+    if (!isAdmin && ['analytics', 'identity', 'sections', 'admins', 'history'].includes(activeTab)) {
       setActiveTab('overview');
     }
   }, [isAdmin, activeTab]);
@@ -183,19 +192,35 @@ export function AdminConsole({ onExitAdmin }: AdminConsoleProps) {
     setTimeout(() => setStatusMsg(null), 3500);
   };
 
+  const logAction = useCallback(
+    (category: ActivityLogCategory, action: string, target = '') => {
+      const actorName =
+        staffProfile?.displayName ||
+        user?.displayName ||
+        user?.email?.split('@')[0] ||
+        'Staff Member';
+      const actorRole: StaffRole = staffRole === 'admin' ? 'admin' : 'moderator';
+      void recordActivityLog({ actorName, actorRole, category, action, target });
+    },
+    [staffProfile?.displayName, staffRole, user?.displayName, user?.email]
+  );
+
   const loadAdminOnlyCollections = useCallback(async () => {
     if (!isAdmin) return;
     try {
-      const [inqList, admList, reqList, analyticsList] = await Promise.all([
+      const [inqList, admList, reqList, analyticsList, logResult] = await Promise.all([
         fetchInquiries(),
         fetchAdminUsers(),
         fetchAccessRequests(),
         fetchSiteAnalyticsDays(),
+        fetchAndPruneActivityLogs(),
       ]);
       setInquiries(inqList);
       setAdminUsers(admList);
       setAccessRequests(reqList);
       setTrafficDays(analyticsList);
+      setActivityLogs(logResult.logs);
+      setPrunedLogsCount(logResult.prunedCount);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to load admin records.');
     }
@@ -212,7 +237,8 @@ export function AdminConsole({ onExitAdmin }: AdminConsoleProps) {
     setErrorMsg(null);
     try {
       await initializeDefaultCmsInFirestore();
-      await refreshData(isAdmin);
+      logAction('settings', 'Initialized default site content', 'HHCA Live Site');
+      await Promise.all([refreshData(isAdmin), loadAdminOnlyCollections()]);
       notify('Live database initialized with HHCA content.');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Initialization failed.');
@@ -227,7 +253,8 @@ export function AdminConsole({ onExitAdmin }: AdminConsoleProps) {
     setErrorMsg(null);
     try {
       await saveSiteConfig(configDraft);
-      await refreshData(isAdmin);
+      logAction('settings', 'Updated site settings', configDraft.schoolName);
+      await Promise.all([refreshData(isAdmin), loadAdminOnlyCollections()]);
       notify('Site identity and integration settings saved.');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to save site configuration.');
@@ -247,7 +274,8 @@ export function AdminConsole({ onExitAdmin }: AdminConsoleProps) {
         upsertSection({ ...a, order: b.order }, false),
         upsertSection({ ...b, order: a.order }, false),
       ]);
-      await refreshData(isAdmin);
+      logAction('content', 'Reordered page sections', `${a.title} ↔ ${b.title}`);
+      await Promise.all([refreshData(isAdmin), loadAdminOnlyCollections()]);
       notify('Section order updated.');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not reorder sections.');
@@ -260,7 +288,8 @@ export function AdminConsole({ onExitAdmin }: AdminConsoleProps) {
     setBusy(true);
     try {
       await upsertSection({ ...sec, visible: !sec.visible }, false);
-      await refreshData(isAdmin);
+      logAction('content', sec.visible ? 'Hid section' : 'Published section', sec.title);
+      await Promise.all([refreshData(isAdmin), loadAdminOnlyCollections()]);
       notify(`${sec.title} is now ${!sec.visible ? 'visible' : 'hidden'}.`);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not update visibility.');
@@ -315,7 +344,12 @@ export function AdminConsole({ onExitAdmin }: AdminConsoleProps) {
     setErrorMsg(null);
     try {
       await upsertSection(editingSection, isNewSection);
-      await refreshData(isAdmin);
+      logAction(
+        'content',
+        isNewSection ? 'Created page section' : 'Updated page section',
+        editingSection.title
+      );
+      await Promise.all([refreshData(isAdmin), loadAdminOnlyCollections()]);
       setEditingSection(null);
       setIsNewSection(false);
       notify('Section saved to live website.');
@@ -327,10 +361,12 @@ export function AdminConsole({ onExitAdmin }: AdminConsoleProps) {
   };
 
   const handleDeleteSection = async (secId: string) => {
+    const targetTitle = sections.find((s) => s.id === secId)?.title || secId;
     setBusy(true);
     try {
       await removeSection(secId);
-      await refreshData(isAdmin);
+      logAction('content', 'Deleted custom section', targetTitle);
+      await Promise.all([refreshData(isAdmin), loadAdminOnlyCollections()]);
       notify('Custom section deleted.');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to delete section.');
@@ -345,7 +381,8 @@ export function AdminConsole({ onExitAdmin }: AdminConsoleProps) {
     setBusy(true);
     try {
       await upsertGalleryItem(editingGallery);
-      await refreshData(isAdmin);
+      logAction('gallery', 'Saved gallery item', editingGallery.caption);
+      await Promise.all([refreshData(isAdmin), loadAdminOnlyCollections()]);
       setEditingGallery(null);
       notify('Gallery item saved.');
     } catch (err) {
@@ -356,10 +393,12 @@ export function AdminConsole({ onExitAdmin }: AdminConsoleProps) {
   };
 
   const handleDeleteGallery = async (id: string) => {
+    const targetCaption = gallery.find((g) => g.id === id)?.caption || id;
     setBusy(true);
     try {
       await removeGalleryItem(id);
-      await refreshData(isAdmin);
+      logAction('gallery', 'Removed gallery item', targetCaption);
+      await Promise.all([refreshData(isAdmin), loadAdminOnlyCollections()]);
       notify('Gallery item removed.');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to remove gallery item.');
@@ -374,7 +413,8 @@ export function AdminConsole({ onExitAdmin }: AdminConsoleProps) {
     setBusy(true);
     try {
       await upsertNewsItem(editingNews);
-      await refreshData(isAdmin);
+      logAction('news', 'Saved news post', editingNews.title);
+      await Promise.all([refreshData(isAdmin), loadAdminOnlyCollections()]);
       setEditingNews(null);
       notify('News post saved.');
     } catch (err) {
@@ -385,10 +425,12 @@ export function AdminConsole({ onExitAdmin }: AdminConsoleProps) {
   };
 
   const handleDeleteNews = async (id: string) => {
+    const targetTitle = news.find((n) => n.id === id)?.title || id;
     setBusy(true);
     try {
       await removeNewsItem(id);
-      await refreshData(isAdmin);
+      logAction('news', 'Deleted news post', targetTitle);
+      await Promise.all([refreshData(isAdmin), loadAdminOnlyCollections()]);
       notify('News post deleted.');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to delete news post.');
@@ -398,9 +440,11 @@ export function AdminConsole({ onExitAdmin }: AdminConsoleProps) {
   };
 
   const handleUpdateInquiry = async (id: string, status: InquiryStatus, adminNotes: string) => {
+    const parentName = inquiries.find((i) => i.id === id)?.parentName || id;
     setBusy(true);
     try {
       await updateInquiry(id, status, adminNotes);
+      logAction('inquiries', `Marked inquiry as ${status}`, parentName);
       await loadAdminOnlyCollections();
       notify('Inquiry status updated.');
     } catch (err) {
@@ -411,9 +455,11 @@ export function AdminConsole({ onExitAdmin }: AdminConsoleProps) {
   };
 
   const handleDeleteInquiry = async (id: string) => {
+    const parentName = inquiries.find((i) => i.id === id)?.parentName || id;
     setBusy(true);
     try {
       await removeInquiry(id);
+      logAction('inquiries', 'Deleted inquiry', parentName);
       await loadAdminOnlyCollections();
       notify('Inquiry deleted.');
     } catch (err) {
@@ -426,6 +472,7 @@ export function AdminConsole({ onExitAdmin }: AdminConsoleProps) {
   const handleAddAdmin = async (e: FormEvent) => {
     e.preventDefault();
     if (!newAdminUid.trim() || !newAdminEmail.trim()) return;
+    const label = newAdminName.trim() || newAdminEmail.trim();
     setBusy(true);
     try {
       await addAdminUser(
@@ -434,6 +481,7 @@ export function AdminConsole({ onExitAdmin }: AdminConsoleProps) {
         newAdminName.trim(),
         newAdminRole
       );
+      logAction('team', `Granted ${newAdminRole} access`, label);
       setNewAdminUid('');
       setNewAdminEmail('');
       setNewAdminName('');
@@ -455,6 +503,11 @@ export function AdminConsole({ onExitAdmin }: AdminConsoleProps) {
     setBusy(true);
     try {
       await reviewAccessRequest(req, decision, finalRole);
+      logAction(
+        'team',
+        decision === 'approved' ? `Approved staff as ${finalRole}` : 'Declined access request',
+        req.displayName
+      );
       await loadAdminOnlyCollections();
       notify(
         decision === 'approved'
@@ -469,9 +522,11 @@ export function AdminConsole({ onExitAdmin }: AdminConsoleProps) {
   };
 
   const handleChangeMemberRole = async (uid: string, nextRole: StaffRole) => {
+    const memberName = adminUsers.find((a) => a.id === uid)?.displayName || uid;
     setBusy(true);
     try {
       await updateStaffMemberRole(uid, nextRole);
+      logAction('team', `Changed staff role to ${nextRole}`, memberName);
       await loadAdminOnlyCollections();
       notify('Staff role updated.');
     } catch (err) {
@@ -550,6 +605,7 @@ export function AdminConsole({ onExitAdmin }: AdminConsoleProps) {
       adminOnly: true,
       badgeCount: pendingRequests.length,
     },
+    { id: 'history', label: 'Activity Log', icon: History, adminOnly: true },
   ];
   const NAV_ITEMS = ALL_NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin);
 
@@ -2229,6 +2285,7 @@ export function AdminConsole({ onExitAdmin }: AdminConsoleProps) {
                                   disabled={busy}
                                   onClick={async () => {
                                     await removeAdminUser(adm.id);
+                                    logAction('team', 'Revoked staff access', adm.displayName);
                                     await loadAdminOnlyCollections();
                                     notify('Access revoked.');
                                   }}
@@ -2245,6 +2302,16 @@ export function AdminConsole({ onExitAdmin }: AdminConsoleProps) {
                   )}
                 </div>
               </div>
+            )}
+
+            {/* 30-DAY ACTIVITY HISTORY LOG */}
+            {activeTab === 'history' && isAdmin && (
+              <AdminActivityLogPanel
+                logs={activityLogs}
+                prunedCount={prunedLogsCount}
+                busy={busy}
+                onRefresh={loadAdminOnlyCollections}
+              />
             )}
 
             {/* PROFILE & ACCOUNT SETTINGS */}

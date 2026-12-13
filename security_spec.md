@@ -10,6 +10,7 @@
 5. **Self-Profile Display Name Integrity**: Verified staff members may `get` their own `/admins/{uid}` record and update only `displayName`; they cannot change `role`, `email`, `addedBy`, or `createdAt`.
 6. **Path ID & Payload Hardening**: Every single-doc operation validates `isValidId(id)` (`^[a-zA-Z0-9_\-]+$`, max 128 chars). Every string validates type, max length, and safe character patterns (`gaMeasurementId`, `cloudinaryCloudName`, `cloudinaryUploadPreset`); arrays validate `size() <= 12`.
 7. **Built-In Visitor Analytics Isolation**: `/site_analytics/{dateKey}` requires `dateKey` (`YYYY-MM-DD`) matching `data.date`, restricts reads (`get`/`list`) to verified **admins** only, and restricts writes to monotonic `+0` / `+1` integer increments with `updatedAt == request.time`.
+8. **Immutable 30-Day Activity Log**: `/activity_logs/{logId}` allows verified staff (`admin` or `moderator`) to `create` entries only with their own `actorUid == request.auth.uid`, `createdAt == request.time`, and `expiresAt` within 31 days; updates are forbidden (`false`), and reads/deletes (for 30-day pruning) are restricted to **admins** only.
 
 ## 2. The "Dirty Dozen" Adversarial Payloads
 1. Unauthenticated write to `/site_config/main` -> `PERMISSION_DENIED`.
@@ -25,3 +26,4 @@
 11. Timestamp spoofing (`createdAt` backdated or changed on update) -> `PERMISSION_DENIED`.
 12. Unbounded array injection (`items` with 25 items) in `/sections/custom1` -> `PERMISSION_DENIED`.
 13. Public visitor trying to read `/site_analytics` or spike `visits: 5000` -> `PERMISSION_DENIED`.
+14. Moderator attempting to read, update, or delete `/activity_logs` or spoof `actorUid` -> `PERMISSION_DENIED`.

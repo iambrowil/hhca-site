@@ -160,3 +160,23 @@ export interface SiteAnalyticsDay {
   contactViews: number;
   updatedAt?: unknown;
 }
+
+export type ActivityLogCategory =
+  | 'settings'
+  | 'content'
+  | 'gallery'
+  | 'news'
+  | 'inquiries'
+  | 'team';
+
+export interface ActivityLogRecord {
+  id: string;
+  actorUid: string;
+  actorName: string;
+  actorRole: StaffRole;
+  category: ActivityLogCategory;
+  action: string;
+  target: string;
+  expiresAt?: unknown;
+  createdAt?: unknown;
+}

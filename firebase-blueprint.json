@@ -297,6 +297,31 @@
         "contactViews",
         "updatedAt"
       ]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Immutable staff audit entry automatically pruned after 30 days.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "actorRole": { "type": "string", "enum": ["admin", "moderator"] },
+        "category": { "type": "string", "enum": ["settings", "content", "gallery", "news", "inquiries", "team"] },
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "target": { "type": "string", "minLength": 0, "maxLength": 160 },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "actorUid",
+        "actorName",
+        "actorRole",
+        "category",
+        "action",
+        "target",
+        "expiresAt",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -331,6 +356,10 @@
     "/site_analytics/{dateKey}": {
       "schema": { "$ref": "#/entities/SiteAnalyticsDay" },
       "description": "Daily visitor and section view counters keyed by YYYY-MM-DD. Bounded +1 public increment only; admin-only read."
+    },
+    "/activity_logs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Immutable staff activity log entries auto-deleted after 30 days. Staff create; admin-only read and delete."
     }
   }
 }
