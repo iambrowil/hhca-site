@@ -68,8 +68,8 @@ rows will show their "coming soon" message.
 
 ## Published site
 
-- Repository: <https://github.com/iambrowil/hhca-website>
-- Live site (GitHub Pages): <https://iambrowil.github.io/hhca-website/>
+- Repository: <https://github.com/iambrowil/hhca-site>
+- Live site (GitHub Pages): <https://iambrowil.github.io/hhca-site/>
 
 Pushing to the `main` branch updates the live site automatically (allow about a
 minute, then refresh).
